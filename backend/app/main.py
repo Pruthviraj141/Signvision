@@ -44,6 +44,7 @@ from .core.nlp_engine import (
     suggest_sign_supported_gloss,
     reset_request_groq_tokens,
     get_request_groq_tokens,
+    _clean_duplicate_tokens,
 )
 from .services.word_lookup import word_lookup_service, WordLookupResult
 from .services.semantic_search import semantic_search_service, build_embeddings
@@ -256,7 +257,11 @@ async def get_local_sign_asset(filename: str):
     asset_path = (LOCAL_SIGML_DIR / safe_name).resolve()
     if asset_path.parent != LOCAL_SIGML_DIR or not asset_path.is_file():
         raise HTTPException(status_code=404, detail="Sign asset not found")
-    return FileResponse(asset_path, media_type="application/xml")
+    return FileResponse(
+        asset_path,
+        media_type="application/xml",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
 
 
 
@@ -522,8 +527,9 @@ async def transcribe_audio(
         if not transcribed_text or not transcribed_text.strip():
             return TranscribeResponse(success=False, error="Transcription returned empty text.")
 
-        logger.info(f"Transcribed ({len(audio_bytes)} bytes, lang={speech_lang}): '{transcribed_text}'")
-        return TranscribeResponse(success=True, text=transcribed_text.strip(), language=speech_lang)
+        clean_text = _clean_duplicate_tokens(transcribed_text.strip())
+        logger.info(f"Transcribed ({len(audio_bytes)} bytes, lang={speech_lang}): '{clean_text}'")
+        return TranscribeResponse(success=True, text=clean_text, language=speech_lang)
 
     except HTTPException:
         raise

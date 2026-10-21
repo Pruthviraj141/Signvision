@@ -38,6 +38,50 @@ export interface SearchBarProps {
   onLanguageChange?: (lang: 'en' | 'hi' | 'mr') => void;
 }
 
+/**
+ * Removes repeated words or duplicate phrases common in speech recognition
+ * (e.g. "you you you look look good good" -> "you look good")
+ */
+export function cleanDuplicateWords(text: string): string {
+  if (!text) return '';
+  const trimmed = text.replace(/\s+/g, ' ').trim();
+  if (!trimmed) return '';
+
+  const words = trimmed.split(' ');
+  const cleaned: string[] = [];
+  const allowedRepeats = new Set(['bye', 'ha', 'tata', 'टाटा', 'बाय']);
+
+  for (let i = 0; i < words.length; i++) {
+    const currentWord = words[i];
+    const prevWord = cleaned[cleaned.length - 1];
+
+    const normCurrent = currentWord.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    const normPrev = prevWord ? prevWord.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '';
+
+    if (normCurrent && normCurrent === normPrev && !allowedRepeats.has(normCurrent)) {
+      continue;
+    }
+    cleaned.push(currentWord);
+  }
+
+  // Deduplicate consecutive 2-word repeated phrases (e.g. "you look you look good" -> "you look good")
+  const resultWords: string[] = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    if (i + 3 < cleaned.length) {
+      const p1 = (cleaned[i] + ' ' + cleaned[i + 1]).toLowerCase();
+      const p2 = (cleaned[i + 2] + ' ' + cleaned[i + 3]).toLowerCase();
+      if (p1 === p2) {
+        resultWords.push(cleaned[i], cleaned[i + 1]);
+        i += 3;
+        continue;
+      }
+    }
+    resultWords.push(cleaned[i]);
+  }
+
+  return resultWords.join(' ').trim();
+}
+
 export const SearchBar: React.FC<SearchBarProps> = ({
   value,
   onChangeText,
@@ -279,7 +323,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         try {
           const res = await transcribeAudio(audioBlob, activeLanguage);
           if (res.success && res.text) {
-            const transcribed = res.text.trim();
+            const transcribed = cleanDuplicateWords(res.text);
             onChangeText(transcribed);
             onSubmit(transcribed, activeLanguage);
           } else {
@@ -364,7 +408,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     try {
       const recognition = new SpeechRecognition();
       webRecognitionRef.current = recognition;
-      recognition.continuous = true;
+      recognition.continuous = false;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
@@ -377,19 +421,41 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       };
 
       recognition.onresult = (event: any) => {
-        let interimTranscript = '';
-        let finalTranscript = '';
+        let finalParts: string[] = [];
+        let interimText = '';
 
         for (let i = 0; i < event.results.length; ++i) {
           const item = event.results[i];
+          if (!item || !item[0] || !item[0].transcript) continue;
+          const text = item[0].transcript.trim();
+          if (!text) continue;
+
           if (item.isFinal) {
-            finalTranscript += item[0].transcript + ' ';
+            const prevJoined = finalParts.join(' ').trim();
+            if (!prevJoined) {
+              finalParts.push(text);
+            } else if (text.startsWith(prevJoined)) {
+              finalParts = [text];
+            } else if (!prevJoined.endsWith(text) && !prevJoined.includes(text)) {
+              finalParts.push(text);
+            }
           } else {
-            interimTranscript += item[0].transcript;
+            interimText = text;
           }
         }
 
-        const fullText = (finalTranscript + interimTranscript).trim();
+        let combined = finalParts.join(' ').trim();
+        if (interimText) {
+          if (!combined) {
+            combined = interimText;
+          } else if (interimText.startsWith(combined)) {
+            combined = interimText;
+          } else if (!combined.endsWith(interimText) && !combined.includes(interimText)) {
+            combined = `${combined} ${interimText}`;
+          }
+        }
+
+        const fullText = cleanDuplicateWords(combined);
         if (fullText) {
           latestTranscriptRef.current = fullText;
           onChangeText(fullText);
@@ -423,7 +489,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
       recognition.onend = () => {
         setIsListening(false);
-        const textToSubmit = latestTranscriptRef.current.trim();
+        const textToSubmit = cleanDuplicateWords(latestTranscriptRef.current);
         if (textToSubmit) {
           onSubmit(textToSubmit, activeLanguage);
         }
@@ -509,14 +575,15 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     if (Platform.OS === 'web') return;
 
     const subscription = ExpoSpeechRecognitionModule.addListener('result', (event: ExpoSpeechRecognitionResultEvent) => {
-      const transcript = event.results?.[0]?.transcript?.trim();
-      if (!transcript) {
+      const raw = event.results?.[0]?.transcript?.trim();
+      if (!raw) {
         if (event.isFinal && nativeFallbackLanguageRef.current) {
           nativeRecognitionFailedRef.current = true;
         }
         return;
       }
 
+      const transcript = cleanDuplicateWords(raw);
       onChangeText(transcript);
 
       if (event.isFinal) {
@@ -549,7 +616,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       try {
         const response = await transcribeAudio(event.uri, language);
         if (response.success && response.text?.trim()) {
-          const transcript = response.text.trim();
+          const transcript = cleanDuplicateWords(response.text.trim());
           onChangeText(transcript);
           onSubmit(transcript, language);
         } else {

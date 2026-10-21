@@ -232,6 +232,39 @@ SORTED_FIXED = sorted(
 MAX_LLM_RETRIES = 2
 
 
+def _clean_duplicate_tokens(text: str) -> str:
+    """Remove stuttered or duplicated words common in speech recognition output."""
+    if not text:
+        return ""
+    words = text.split()
+    if not words:
+        return ""
+    allowed_repeats = {"bye", "ha", "tata", "टाटा", "बाय"}
+    cleaned = []
+    for w in words:
+        norm = re.sub(r"[^\w]", "", w).lower()
+        if cleaned:
+            prev_norm = re.sub(r"[^\w]", "", cleaned[-1]).lower()
+            if norm and norm == prev_norm and norm not in allowed_repeats:
+                continue
+        cleaned.append(w)
+
+    result_words = []
+    i = 0
+    while i < len(cleaned):
+        if i + 3 < len(cleaned):
+            p1 = f"{cleaned[i]} {cleaned[i+1]}".lower()
+            p2 = f"{cleaned[i+2]} {cleaned[i+3]}".lower()
+            if p1 == p2:
+                result_words.extend([cleaned[i], cleaned[i+1]])
+                i += 4
+                continue
+        result_words.append(cleaned[i])
+        i += 1
+
+    return " ".join(result_words)
+
+
 def preprocess_text(text: str) -> List[str]:
     if not text or not text.strip():
         return []
@@ -247,6 +280,9 @@ def preprocess_text(text: str) -> List[str]:
             expansion,
             normalized,
         )
+
+    # Clean any speech recognition duplicate words or repeated phrase loops
+    normalized = _clean_duplicate_tokens(normalized)
 
     # Split on sentence boundaries (. ! ? ; or newline) while preserving question marks
     raw_sentences = re.findall(r'[^.!?;\n]+(?:[?]|[.!\n;]|$)', normalized)
@@ -629,7 +665,11 @@ def extract_isl_gloss_sequence(
         dep = t.dep_
 
         # Skip punctuation, articles, and ISL conversational fillers
-        if pos in ("PUNCT", "SPACE") or w in ARTICLES or w in ISL_FILLER_WORDS or lemma in ISL_FILLER_WORDS:
+        # Note: Do not drop "best" or "better" even though spaCy lemmatizes them to "well"
+        is_meaningful_adv_adj = w in {"best", "better", "well"} and t.pos_ in ("ADV", "ADJ")
+        if pos in ("PUNCT", "SPACE") or w in ARTICLES:
+            continue
+        if (w in ISL_FILLER_WORDS or lemma in ISL_FILLER_WORDS) and not is_meaningful_adv_adj:
             continue
 
         if w == "to" and t.head.pos_ == "VERB":
@@ -673,7 +713,10 @@ def extract_isl_gloss_sequence(
             continue
 
         if pos == "ADJ":
-            adj_tokens.append(lemma.upper())
+            if w in {"best"}:
+                adj_tokens.append("BEST")
+            else:
+                adj_tokens.append(lemma.upper())
             continue
 
         if pos in ("NOUN", "PROPN") or dep in ("dobj", "pobj", "attr", "acomp"):
@@ -683,7 +726,11 @@ def extract_isl_gloss_sequence(
         if w in CONNECTORS:
             subject_tokens.insert(0, w.upper())
         elif pos not in ("AUX", "PUNCT", "SPACE"):
-            object_tokens.append(lemma.upper())
+            # If word is best/better, retain surface form BEST rather than lemmatizing to filler "well"
+            if w in {"best", "better"}:
+                object_tokens.append(w.upper())
+            else:
+                object_tokens.append(lemma.upper())
 
     gloss: List[str] = []
     for grp in [time_tokens, subject_tokens, object_tokens, adj_tokens, verb_tokens, neg_tokens, wh_tokens]:
