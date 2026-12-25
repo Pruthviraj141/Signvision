@@ -23,17 +23,19 @@ jobs:
       CAPACITOR_BUILD: "true"
       VITE_API_URL: ${{ github.event.inputs.api_url || vars.VITE_API_URL }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
       - name: Install Android SDK 37
         run: sdkmanager "platforms;android-37" "platform-tools"
       - name: Install dependencies and build web assets
