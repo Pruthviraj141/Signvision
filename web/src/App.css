@@ -48,12 +48,20 @@
   height: 36px;
   display: grid;
   place-items: center;
+  overflow: hidden;
   border-radius: 50%;
   background: var(--primary);
   color: var(--page);
   font-size: 12px;
   font-weight: 800;
   letter-spacing: -.06em;
+}
+.brand-mark picture,
+.brand-mark img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 .brand strong { font-size: 16px; font-weight: 700; letter-spacing: -.03em; }
 .feature-switch { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; }
@@ -139,7 +147,17 @@
   background: var(--surface);
   box-shadow: var(--shadow);
   order: 1;
-  transition: bottom .18s ease;
+  transition: bottom .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.composer-card:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 12px 34px rgba(32, 43, 36, .13), 0 0 0 3px color-mix(in srgb, var(--accent), transparent 82%);
+}
+.composer-counter {
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .composer-card textarea {
   min-width: 0;
@@ -160,14 +178,16 @@
 .language-select {
   min-width: 82px;
   height: 40px;
-  padding: 0 6px;
+  padding: 0 8px 0 10px;
   border: 0;
   border-left: 1px solid var(--line);
   border-radius: 0;
   outline: 0;
-  color: var(--muted);
+  color: var(--ink);
   background: var(--surface);
   font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
 }
 .mic-button {
   position: relative;
@@ -323,8 +343,10 @@
   background: var(--surface);
   font-size: 12px;
   font-weight: 650;
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
   animation: chip-in .22s ease both;
 }
+.gloss-chip:not(:disabled):hover { border-color: var(--accent); transform: translateY(-1px); }
 .gloss-chip:nth-child(2) { animation-delay: 35ms; }
 .gloss-chip:nth-child(3) { animation-delay: 70ms; }
 .gloss-chip:nth-child(4) { animation-delay: 105ms; }
@@ -389,9 +411,7 @@
 
 .video-route-loading { display: grid; min-height: 100vh; place-items: center; color: var(--muted); }
 .video-app { padding-bottom: max(22px, env(safe-area-inset-bottom)); }
-.video-app .topbar { grid-template-columns: 1fr auto; }
-.video-app .brand small { display: none; }
-.video-app .video-back-link { justify-self: end; }
+.video-app .topbar { grid-template-columns: 1fr auto 1fr; }
 .video-workspace { width: min(100%, 1240px); margin: 0 auto; padding: clamp(30px, 5vh, 56px) 0 36px; }
 .video-page-heading { margin-bottom: 24px; }
 .video-page-heading h1 { margin: 0 0 8px; color: var(--primary); font-size: clamp(36px, 4vw, 50px); letter-spacing: -.05em; }

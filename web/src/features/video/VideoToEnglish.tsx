@@ -507,10 +507,19 @@ export default function VideoToEnglish() {
     <main className={`app theme-${theme} video-app`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="SignVision home">
-          <span className="brand-mark" aria-hidden="true">SV</span>
-          <span><strong>SignVision</strong><small>Video · ISL → English</small></span>
+          <span className="brand-mark" aria-hidden="true">
+            <picture>
+              <source srcSet="/logo.webp" type="image/webp" />
+              <img src="/logo.gif" alt="" width={36} height={36} />
+            </picture>
+          </span>
+          <span><strong>SignVision</strong></span>
         </a>
-        <a className="video-back-link" href="/">Text to ISL <span aria-hidden="true">→</span></a>
+        <nav className="feature-switch" aria-label="Translation mode">
+          <a href="/">Text to Sign</a>
+          <a className="selected" aria-current="page" href="/video-to-english">Sign to Text</a>
+        </nav>
+        <div className="header-actions" />
       </header>
 
       <section className="video-workspace">

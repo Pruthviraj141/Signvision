@@ -2,7 +2,7 @@
 
 ## Architecture
 
-The client is one Vite + React TypeScript app. It runs in a browser or inside a Capacitor 9 Android WebView; native speech recognition and Preferences use Capacitor plugins. Caddy serves the static client and local SiGML assets on the same origin and proxies `/api/*` to a single-worker FastAPI service. FastAPI uses spaCy `en_core_web_sm` and deterministic ISL rules for covered English, calls Groq only for difficult English or Hindi/Marathi translation, resolves signs against the dictionary, and uses Redis for final response caching and request limits. The client fetches local SiGML XML and passes its text to the CWASA iframe; CWASA scripts and avatar models still come from the UEA CDN.
+The client is one Vite + React TypeScript app. It runs in a browser or inside a Capacitor 9 Android WebView; Preferences and app lifecycle use Capacitor plugins, while voice input records audio in-browser and uploads it to `/transcribe`. Client-side sign-to-text (`/video-to-english`) runs MediaPipe Hand Landmarker and an exported classifier inside a Web Worker with no server compute. Caddy serves the static client and local SiGML assets on the same origin and proxies `/api/*` to a single-worker FastAPI service. FastAPI uses spaCy `en_core_web_sm` and deterministic ISL rules for covered English, calls Groq only for difficult English, Hindi/Marathi translation, or `/transcribe` audio transcription, resolves signs against the dictionary, and uses Redis for final response caching and request limits. The client fetches local SiGML XML and passes its text to the CWASA iframe; CWASA scripts and avatar models still come from the UEA CDN.
 
 ```mermaid
 flowchart LR
@@ -26,4 +26,4 @@ flowchart LR
 
 ## Limitations and verification
 
-This is not unrestricted ISL translation: the camera recognizer is excluded, and all GLOSS expectations need human review by an ISL expert. Speech support and locale coverage vary by browser/device. The avatar requires external CWASA CDN resources. No production latency, peak RSS, or t3.micro capacity claim is made without deployment measurements. The Android workflow produces a debug APK; a signed release needs a separately protected keystore and a configured HTTPS API URL.
+This is not unrestricted ISL translation: server-side camera inference is excluded (the `/video-to-english` recognizer runs locally in the browser), and all GLOSS expectations need human review by an ISL expert. Speech transcription (`/transcribe`) requires `GROQ_API_KEY` and Groq availability, and microphone support varies by browser/device. The avatar requires external CWASA CDN resources. No production latency, peak RSS, or t3.micro capacity claim is made without deployment measurements. The Android workflow produces a debug APK; a signed release needs a separately protected keystore and a configured HTTPS API URL.

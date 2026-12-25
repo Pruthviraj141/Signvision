@@ -2,7 +2,7 @@
 
 ## First deployment
 
-Build the web app on the PC with `cd web && npm ci && npm run build`. The PC Docker daemon is unavailable for this deployment, so copy the deployment files, `backend/`, `data/Initial-sigml-files/`, and `web/dist/` to `/opt/signvision`; the EC2 build does not run npm. If a PC Docker daemon is available in another setup, build amd64 images there and transfer them with `docker save | ssh ... docker load`.
+Build the web app on the PC with `cd web && npm ci && npm run build` (its `prebuild` script exports the browser classifier using Python with `joblib` and `scikit-learn`). The PC Docker daemon is unavailable for this deployment, so copy the deployment files, `backend/`, `data/Initial-sigml-files/`, and `web/dist/` to `/opt/signvision`; the EC2 build does not run npm. If a PC Docker daemon is available in another setup, build amd64 images there and transfer them with `docker save | ssh ... docker load`.
 
 Install Docker Engine/Compose on the EC2 host. Create 2 GB swap once:
 
