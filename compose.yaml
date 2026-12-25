@@ -1,0 +1,58 @@
+services:
+  web:
+    build:
+      context: .
+      target: web
+    image: signvision-web:latest
+    platform: linux/amd64
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+    mem_limit: 96m
+
+  api:
+    build:
+      context: .
+      target: api
+    image: signvision-api:latest
+    platform: linux/amd64
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      REDIS_CACHE_ENABLED: "true"
+      REDIS_CACHE_TTL: "604800"
+      ENABLE_GROQ_SIGN_REPAIR: ${ENABLE_GROQ_SIGN_REPAIR:-false}
+    depends_on:
+      - redis
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  redis:
+    image: redis:7-alpine
+    platform: linux/amd64
+    command: redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    mem_limit: 96m
+
+volumes:
+  caddy_data:
+  caddy_config:

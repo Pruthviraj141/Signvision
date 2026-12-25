@@ -1,0 +1,30 @@
+{"text":"I eat an apple.","language":"en","expected_glosses":[["I","APPLE","EAT"]],"review_status":"needs human review"}
+{"text":"I do not like coffee.","language":"en","expected_glosses":[["I","COFFEE","LIKE","NOT"]],"review_status":"needs human review"}
+{"text":"She bought a new book yesterday.","language":"en","expected_glosses":[["YESTERDAY","SHE","NEW","BOOK","BUY"]],"review_status":"needs human review"}
+{"text":"We will visit the market tomorrow.","language":"en","expected_glosses":[["TOMORROW","WE","MARKET","VISIT"]],"review_status":"needs human review"}
+{"text":"Are you coming home?","language":"en","expected_glosses":[["YOU","HOME","COME","QUESTION"]],"review_status":"needs human review"}
+{"text":"Where is the nearest hospital?","language":"en","expected_glosses":[["NEAREST","HOSPITAL","WHERE","QUESTION"]],"review_status":"needs human review"}
+{"text":"Why did Rahul call me?","language":"en","expected_glosses":[["PAST","RAHUL","ME","CALL","WHY","QUESTION"]],"review_status":"needs human review"}
+{"text":"Please help my brother.","language":"en","expected_glosses":[["MY","BROTHER","HELP"]],"review_status":"needs human review"}
+{"text":"The children are playing outside.","language":"en","expected_glosses":[["CHILDREN","OUTSIDE","PLAY"]],"review_status":"needs human review"}
+{"text":"I was not feeling well.","language":"en","expected_glosses":[["I","WELL","FEEL","NOT"]],"review_status":"needs human review"}
+{"text":"If it rains, we will stay home.","language":"en","expected_glosses":[["RAIN","WE","HOME","STAY"]],"review_status":"needs human review"}
+{"text":"Can you read this letter?","language":"en","expected_glosses":[["YOU","LETTER","READ","QUESTION"]],"review_status":"needs human review"}
+{"text":"My name is Asha.","language":"en","expected_glosses":[["MY","NAME","ASHA"]],"review_status":"needs human review"}
+{"text":"Asha lives in Pune.","language":"en","expected_glosses":[["ASHA","PUNE","LIVE"]],"review_status":"needs human review"}
+{"text":"I am eating. You are reading.","language":"en","expected_glosses":[["I","EAT"],["YOU","READ"]],"review_status":"needs human review"}
+{"text":"He came home, but I was sleeping.","language":"en","expected_glosses":[["PAST","HE","HOME","COME"],["PAST","I","SLEEP"]],"review_status":"needs human review"}
+{"text":"Do not open the door.","language":"en","expected_glosses":[["DOOR","OPEN","NOT"]],"review_status":"needs human review"}
+{"text":"Have you eaten food?","language":"en","expected_glosses":[["YOU","FOOD","EAT","QUESTION"]],"review_status":"needs human review"}
+{"text":"Thank you very much.","language":"en","expected_glosses":[["THANK YOU"]],"review_status":"needs human review"}
+{"text":"Good morning, how are you?","language":"en","expected_glosses":[["GOOD MORNING"],["HOW ARE YOU"]],"review_status":"needs human review"}
+{"text":"नमस्ते","language":"hi","expected_glosses":[["HELLO"]],"review_status":"needs human review"}
+{"text":"धन्यवाद","language":"hi","expected_glosses":[["THANK YOU"]],"review_status":"needs human review"}
+{"text":"आप कैसे हैं?","language":"hi","expected_glosses":[["YOU","HOW","QUESTION"]],"review_status":"needs human review"}
+{"text":"क्या आपने खाना खाया?","language":"hi","expected_glosses":[["YOU","FOOD","EAT","QUESTION"]],"review_status":"needs human review"}
+{"text":"मुझे मदद चाहिए।","language":"hi","expected_glosses":[["I","HELP","NEED"]],"review_status":"needs human review"}
+{"text":"मेरा नाम राहुल है।","language":"hi","expected_glosses":[["MY","NAME","RAHUL"]],"review_status":"needs human review"}
+{"text":"तुम्ही कसे आहात?","language":"mr","expected_glosses":[["YOU","HOW","QUESTION"]],"review_status":"needs human review"}
+{"text":"नमस्कार","language":"mr","expected_glosses":[["HELLO"]],"review_status":"needs human review"}
+{"text":"तुम्ही जेवण केले का?","language":"mr","expected_glosses":[["YOU","FOOD","EAT","QUESTION"]],"review_status":"needs human review"}
+{"text":"मला मदत हवी आहे.","language":"mr","expected_glosses":[["I","HELP","NEED"]],"review_status":"needs human review"}
