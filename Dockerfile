@@ -13,6 +13,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 SIGN_ASSET_DIR=/app/signs
 COPY backend/requirements.txt .
 RUN pip install -r requirements.txt
 COPY backend/app ./app
+COPY backend/data ./data
 COPY data/Initial-sigml-files /app/signs
 RUN useradd --system app
 USER app
