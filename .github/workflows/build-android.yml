@@ -1,13 +1,15 @@
+# Automatic Android APK builds on push are paused for now.
+# To re-enable automatic builds on main, uncomment the `push:` block below.
 name: Build SignVision Android APK
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "web/**"
-      - "signvision_isl_inference_bundle/**"
-      - "tools/export_browser_classifier.py"
-      - ".github/workflows/build-android.yml"
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - "web/**"
+  #     - "signvision_isl_inference_bundle/**"
+  #     - "tools/export_browser_classifier.py"
+  #     - ".github/workflows/build-android.yml"
   workflow_dispatch:
     inputs:
       api_url:
@@ -18,42 +20,64 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       CAPACITOR_BUILD: "true"
       VITE_API_URL: ${{ github.event.inputs.api_url || vars.VITE_API_URL }}
+
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v6
+          cache: pip
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: actions/setup-java@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v4
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
+
       - name: Install Android SDK 37
         run: sdkmanager "platforms;android-37.0" "platform-tools"
+
       - name: Install dependencies and build web assets
         working-directory: web
         run: |
-          python -m pip install joblib==1.6.0 scikit-learn==1.9.1
+          python -m pip install --no-cache-dir joblib==1.6.0 scikit-learn==1.9.1
           npm ci
           npm run build
           npx cap sync android
+
       - name: Build debug APK
         working-directory: web/android
         run: ./gradlew --no-daemon assembleDebug
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
         with:
           name: SignVision-debug-apk
           path: web/android/app/build/outputs/apk/debug/app-debug.apk

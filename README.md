@@ -23,7 +23,7 @@ Open the Vite URL (normally `http://localhost:5173`). Its `/api` requests proxy 
 
 ## Build and run Android
 
-Capacitor 9 requires Node.js 24+, Android SDK 37, and JDK 21. Android APKs are built by GitHub Actions, not on the EC2 instance or this local machine. `web/.env.android.example` shows the full API URL format. Set the GitHub repository variable `VITE_API_URL` to the deployed HTTPS API base URL, then push to `main` or manually run the **Build SignVision Android APK** workflow with its `api_url` input. Download `SignVision-debug-apk` from the workflow run's Artifacts section. Until an API URL is configured, the APK will show a clear configuration error when connecting.
+Capacitor 9 requires Node.js 24+, Android SDK 37, and JDK 21. Android APKs are built by GitHub Actions, not on the EC2 instance or this local machine. `web/.env.android.example` shows the full API URL format. Set the GitHub repository variable `VITE_API_URL` to the deployed HTTPS API base URL, then manually run the **Build SignVision Android APK** workflow with its `api_url` input (automatic APK builds on push are currently paused). Download `SignVision-debug-apk` from the workflow run's Artifacts section. Until an API URL is configured, the APK will show a clear configuration error when connecting.
 
 ## Current scope & limits
 
