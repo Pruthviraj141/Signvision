@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,8 +35,12 @@ mkdirSync(modelsDir, { recursive: true });
 mkdirSync(wasmTarget, { recursive: true });
 copyFileSync(modelSource, path.join(modelsDir, 'hand_landmarker.task'));
 
+for (const filename of ['vision_wasm_internal.js', 'vision_wasm_internal.wasm']) {
+  rmSync(path.join(wasmTarget, filename), { force: true });
+}
+
 for (const filename of readdirSync(wasmSource)) {
-  if (/^vision_wasm_(module_internal|internal)\.(js|wasm)$/.test(filename)) {
+  if (/^vision_wasm_module_internal\.(js|wasm)$/.test(filename)) {
     copyFileSync(path.join(wasmSource, filename), path.join(wasmTarget, filename));
   }
 }

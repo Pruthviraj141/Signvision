@@ -159,7 +159,7 @@ async function initialize(baseUrl: string): Promise<void> {
     throw new Error('The downloaded recognition model has an unsupported format.');
   }
 
-  const wasmFileset = await FilesetResolver.forVisionTasks(new URL('mediapipe/wasm/', baseUrl).toString());
+  const wasmFileset = await FilesetResolver.forVisionTasks(new URL('mediapipe/wasm/', baseUrl).toString(), true);
   landmarker = await HandLandmarker.createFromOptions(wasmFileset, {
     baseOptions: { modelAssetPath: new URL('models/hand_landmarker.task', baseUrl).toString() },
     runningMode: 'IMAGE',
