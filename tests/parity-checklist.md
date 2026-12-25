@@ -66,7 +66,7 @@
 - [x] Web build and TypeScript checks pass.
 - [x] Browser layout screenshots are reviewed at 360×800, 412×915, and 1280×800.
 - [x] CWASA bridge is checked against the active player API and browser playback passes; Android remains unverified.
-- [ ] Android debug APK builds, installs, and passes the requested interaction checks.
+- [ ] GitHub Actions built the debug APK (6,328,497 bytes); device installation and the requested interaction checks remain unverified.
 - [ ] Golden outputs and differences are documented; ISL expert review is still required, and three language cases failed.
 - [ ] Only after all gates pass: remove `Application/` and obsolete Expo/RN files.
 
@@ -74,5 +74,6 @@
 
 - Local API health, one English `/api/process` request, and `/signs/apple.sigml` returned successfully through the Vite proxy; the browser completed a five-sign queue with no SiGML CORS fetch.
 - The production web build measured 418.88 kB JavaScript (97.07 kB gzip) and 11.80 kB CSS. The app bundle contains 1,207 local SiGML files (515,826 bytes); eight dictionary entries have no matching file.
+- GitHub Actions run [51742428780](https://github.com/Pruthviraj141/Signvision/actions/runs/51742428780) built and uploaded the debug APK; its measured file size is 6,328,497 bytes. The build had no deployed `VITE_API_URL`, so configure that repository variable and rebuild after deployment before expecting API requests to work in Android.
 - Docker image/Compose tests, container memory, startup/latency benchmarks, and Redis-down behavior were not run because no Docker daemon is available. Compose configuration also encounters a malformed pre-existing root `.env`; that file was left untouched.
 - The browser speech service started and stopped, but no microphone transcript was captured in this run. Android installation, microphone permission, rotation, back-button, and offline behavior remain unverified.
