@@ -1,19 +1,21 @@
 import { Platform } from 'react-native';
 
 const resolveBaseUrl = (): string => {
-  if (process.env.EXPO_PUBLIC_CORE_API_URL) {
-    return process.env.EXPO_PUBLIC_CORE_API_URL;
+  const configuredUrl = process.env.EXPO_PUBLIC_API_URL || process.env.EXPO_PUBLIC_CORE_API_URL;
+  if (configuredUrl) {
+    return configuredUrl;
   }
   if (typeof window !== 'undefined' && window.location && window.location.hostname) {
-    const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
-    return `${protocol}//${window.location.hostname}:8000`;
+    if (__DEV__) {
+      const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
+      return `${protocol}//${window.location.hostname}:8000`;
+    }
+    return `${window.location.origin}/api`;
   }
   if (__DEV__) {
-    // Android emulators reach the host machine through 10.0.2.2.
-    // The NLP backend is currently running on 8001 (video service uses 8000).
-    return Platform.OS === 'android' ? 'http://10.0.2.2:8001' : 'http://localhost:8001';
+    return Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000';
   }
-  return 'https://your-production-api.com';
+  return '/api';
 };
 
 const API_CONFIG = {
@@ -64,20 +66,13 @@ export interface ProcessResponse {
   groq_tokens?: GroqTokens;
 }
 
-export interface TranscribeResponse {
-  success: boolean;
-  text?: string;
-  language?: string;
-  error?: string;
-}
-
 export interface LookupResponse {
   success: boolean;
   word: string;
   original_query: string;
   found: boolean;
   s3_url: string | null;
-  match_type: string;
+  match_type: SignLookup['match_type'];
   similar_words: string[];
 }
 
@@ -179,113 +174,17 @@ async function apiRequestWithRetry<T>(
   }
 }
 
-// In-memory cache for sentence processing results to eliminate redundant network requests
-const sentenceProcessCache = new Map<string, ProcessResponse>();
-const MAX_SENTENCE_CACHE_SIZE = 200;
-
-export function clearProcessSentenceCache(): void {
-  sentenceProcessCache.clear();
-}
-
 export async function processSentence(
   text: string,
-  language: string = 'auto',
-  useSemanticFallback: boolean = true
+  language: string = 'auto'
 ): Promise<ProcessResponse> {
-  const normalizedKey = `${language}:${text.trim().toLowerCase()}`;
-  const cached = sentenceProcessCache.get(normalizedKey);
-  if (cached) {
-    return cached;
-  }
-
-  const response = await apiRequestWithRetry<ProcessResponse>('/process', {
+  return apiRequestWithRetry<ProcessResponse>('/process', {
     method: 'POST',
     body: JSON.stringify({
       text,
       language,
-      use_semantic_fallback: useSemanticFallback,
     }),
   });
-
-  if (response && response.success && response.results && response.results.length > 0) {
-    if (sentenceProcessCache.size >= MAX_SENTENCE_CACHE_SIZE) {
-      const oldestKey = sentenceProcessCache.keys().next().value;
-      if (oldestKey) sentenceProcessCache.delete(oldestKey);
-    }
-    sentenceProcessCache.set(normalizedKey, response);
-  }
-
-  return response;
-}
-
-export async function transcribeAudio(
-  audio: string | Blob,
-  language: 'en' | 'hi' | 'mr' = 'en'
-): Promise<TranscribeResponse> {
-  const formData = new FormData();
-  
-  if (typeof Blob !== 'undefined' && audio instanceof Blob) {
-    const filename = (audio as any).name || (audio.type.includes('webm') ? 'audio.webm' : 'audio.wav');
-    formData.append('file', audio, filename);
-  } else if (typeof audio === 'string') {
-    const filename = audio.split('/').pop() || 'audio.wav';
-    formData.append('file', {
-      uri: audio,
-      type: 'audio/wav',
-      name: filename,
-    } as unknown as Blob);
-  } else {
-    throw new ApiError('Invalid audio input provided for transcription');
-  }
-
-  const langCode = language === 'hi' ? 'hi-IN' : language === 'mr' ? 'mr-IN' : 'en-IN';
-  formData.append('language', langCode);
-
-  let retriesLeft = API_CONFIG.retries;
-  
-  while (retriesLeft >= 0) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), API_CONFIG.timeout);
-
-    try {
-      const response = await fetch(`${API_CONFIG.baseUrl}/transcribe`, {
-        method: 'POST',
-        body: formData,
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const errorBody = await response.text();
-        throw new ApiError(
-          `Transcription failed: ${response.statusText}`,
-          response.status,
-          errorBody,
-          response.status >= 500
-        );
-      }
-
-      return await response.json();
-    } catch (error) {
-      clearTimeout(timeoutId);
-      
-      if (retriesLeft > 0 && isRetryableError(error)) {
-        console.log(`[API] Transcribe retry ${API_CONFIG.retries - retriesLeft + 1}/${API_CONFIG.retries}`);
-        await sleep(API_CONFIG.retryDelay * (API_CONFIG.retries - retriesLeft + 1));
-        retriesLeft--;
-        continue;
-      }
-
-      if (error instanceof ApiError) throw error;
-      if (error instanceof Error) {
-        throw new ApiError(`Transcription error: ${error.message}`, undefined, undefined, true);
-      }
-      throw new ApiError('Unknown transcription error');
-    }
-  }
-  
-  throw new ApiError('Transcription failed after retries');
 }
 
 export async function lookupWordApi(word: string): Promise<LookupResponse> {
@@ -331,7 +230,7 @@ export function getApiBaseUrl(): string {
 
 export const VIDEO_API_CONFIG = {
   baseUrl: process.env.EXPO_PUBLIC_VIDEO_API_URL || (__DEV__ 
-    ? Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000'
+    ? Platform.OS === 'android' ? 'http://10.0.2.2:8001' : 'http://localhost:8001'
     : 'https://your-video-api.com'),
   timeout: 60000,
   retries: 3,

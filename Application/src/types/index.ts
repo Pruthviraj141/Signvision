@@ -149,13 +149,6 @@ export interface ProcessResponse {
   groq_tokens?: GroqTokens;
 }
 
-export interface TranscribeResponse {
-  success: boolean;
-  text?: string;
-  language?: string;
-  error?: string;
-}
-
 // Sign playback queue item
 export interface SignQueueItem {
   word: string;
