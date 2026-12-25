@@ -34,3 +34,6 @@ tests
 Application/android
 Application/ios
 Application/dist
+web/android
+web/assets
+web/dist

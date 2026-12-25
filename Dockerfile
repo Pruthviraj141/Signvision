@@ -1,15 +1,14 @@
-FROM node:22-slim AS webbuild
+FROM node:24-slim AS webbuild
 WORKDIR /web
-COPY Application/package.json Application/package-lock.json ./
+COPY web/package.json web/package-lock.json ./
 RUN npm ci
-COPY Application/ ./
-ENV EXPO_PUBLIC_API_URL=/api
-RUN npx expo export -p web
+COPY web/ ./
+ENV VITE_API_URL=/api
+RUN npm run build
 
 FROM caddy:2-alpine AS web
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=webbuild /web/dist /srv
-COPY data/Initial-sigml-files /srv/signs
 
 FROM python:3.12-slim AS api
 WORKDIR /app

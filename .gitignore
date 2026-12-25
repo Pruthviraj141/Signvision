@@ -6,6 +6,7 @@
 .env
 .env.*
 !.env.example
+!.env.android.example
 project
 
 # Python & Virtual Environments
@@ -78,6 +79,10 @@ Application/dist/
 android/.gradle/
 android/app/build/
 android/build/
+web/android/.gradle/
+web/android/app/build/
+web/android/build/
+web/android/local.properties
 Application/android/.gradle/
 Application/android/build/
 Application/android/app/build/
@@ -111,6 +116,7 @@ index.backup.html
 !.vscode/launch.json
 .ipynb_checkpoints/
 *.pem
+*.keystore
 to_delete/
 scratch/
 
