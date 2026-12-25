@@ -3,7 +3,9 @@ services:
     build:
       context: .
       target: web
-    image: signvision-web:latest
+      args:
+        SOURCE_REVISION: ${SOURCE_REVISION:-local}
+    image: ghcr.io/pruthviraj141/signvision-web:${IMAGE_TAG:-latest}
     platform: linux/amd64
     ports:
       - "80:80"
@@ -17,12 +19,19 @@ services:
       - api
     restart: unless-stopped
     mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   api:
     build:
       context: .
       target: api
-    image: signvision-api:latest
+      args:
+        SOURCE_REVISION: ${SOURCE_REVISION:-local}
+    image: ghcr.io/pruthviraj141/signvision-api:${IMAGE_TAG:-latest}
     platform: linux/amd64
     env_file:
       - path: .env
@@ -32,10 +41,16 @@ services:
       REDIS_CACHE_ENABLED: "true"
       REDIS_CACHE_TTL: "604800"
       ENABLE_GROQ_SIGN_REPAIR: ${ENABLE_GROQ_SIGN_REPAIR:-false}
+      DOMAIN: ${DOMAIN:-:80}
     depends_on:
       - redis
     restart: unless-stopped
     mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
       test:
         - CMD
@@ -52,6 +67,11 @@ services:
     command: redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru
     restart: unless-stopped
     mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   caddy_data:

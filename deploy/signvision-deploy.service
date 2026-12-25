@@ -1,0 +1,8 @@
+[Unit]
+Description=Pull and health-check SignVision container images
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/signvision/deploy/signvision-deploy.sh

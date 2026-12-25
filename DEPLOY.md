@@ -1,22 +1,10 @@
 # SignVision deployment
 
-## Build images off the EC2
+## First deployment
 
-Use an x86-64 Docker host (or Buildx with amd64 emulation). Do not build on the 1 GB EC2.
+Build the web app on the PC with `cd web && npm ci && npm run build`. The PC Docker daemon is unavailable for this deployment, so copy the deployment files, `backend/`, `data/Initial-sigml-files/`, and `web/dist/` to `/opt/signvision`; the EC2 build does not run npm. If a PC Docker daemon is available in another setup, build amd64 images there and transfer them with `docker save | ssh ... docker load`.
 
-```bash
-docker compose build web api
-docker pull --platform linux/amd64 redis:7-alpine
-docker save signvision-web:latest signvision-api:latest redis:7-alpine \
-  | ssh ubuntu@YOUR_EC2 "docker load"
-scp compose.yaml .env.example ubuntu@YOUR_EC2:signvision/
-```
-
-Before using a public domain, point its DNS A record to the EC2 and allow inbound TCP 80/443.
-
-## Prepare and start the EC2
-
-Create 2 GB swap once:
+Install Docker Engine/Compose on the EC2 host. Create 2 GB swap once:
 
 ```bash
 sudo fallocate -l 2G /swapfile
@@ -26,22 +14,28 @@ sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
-On the EC2, copy `.env.example` to `.env`, set `DOMAIN` and a private `GROQ_API_KEY`, then start the already loaded images:
+Create a clean private `.env` from `.env.example`, set `DOMAIN` and the Groq key, and run `chmod 600 .env`. Never copy a local `.env`, PEM, or signing key.
+
+Build and start the three services on the server (use `--no-build` instead if images were transferred):
 
 ```bash
-cp .env.example .env
-# Edit .env without sharing or committing it.
-docker compose up -d --no-build
+cd /opt/signvision
+REVISION=the-40-character-commit-sha-copied-from-the-PC
+SOURCE_REVISION="$REVISION" IMAGE_TAG="$REVISION" docker compose up -d --build --wait
 docker compose ps
-docker compose logs -f web api
+docker compose logs -f web api redis
 ```
 
-Caddy provisions HTTPS for a public domain. Use `DOMAIN=:80` only for local HTTP smoke tests. API and Redis ports are internal to Compose and are not published.
+Only Caddy publishes ports 80/443. Keep the `caddy_data` volume for certificate persistence. If certificate issuance is rate-limited, stop and resolve that before retrying.
 
-## Android APK
+## Updates and rollback
 
-After deployment, set the GitHub repository variable `VITE_API_URL` to `https://YOUR_DOMAIN/api`. Push to `capacitor-app` or run the **Build SignVision Android APK** workflow with the URL as `api_url`; download `SignVision-debug-apk` from the run's Artifacts. The APK contains the local sign files; CWASA still needs its CDN.
+Pushes to `main` run backend tests, build both images in GitHub Actions, and publish commit-SHA plus `latest` tags to GHCR. After both packages are public, the EC2 systemd timer checks for new image revisions every two minutes. It switches to the revision recorded in the image labels and rolls back to the last healthy revision if Compose health checks fail.
 
-## Rollback
+View timer logs with `journalctl -u signvision-deploy.service`. To roll back manually, set `IMAGE_TAG` to the previous commit SHA and run `docker compose up -d --wait`. Do not run `docker compose down -v`.
 
-Keep the previous Compose file and image archive. Restore them and run `docker compose up -d --no-build`. Do not rebuild on the EC2.
+The timer updates images only. Changes to `compose.yaml`, `.env`, Caddy/server settings, systemd files, or deployment scripts must be copied and applied deliberately on the EC2 host; they are not synchronized by image pulls.
+
+## Android
+
+Set the repository variable `VITE_API_URL` to `https://YOUR_DOMAIN/api`, then run the `Build SignVision Android APK` workflow on `main` and download its `SignVision-debug-apk` artifact. Uninstall the previous debug APK before installing the new one. CWASA requires its CDN, so the app is not fully offline.

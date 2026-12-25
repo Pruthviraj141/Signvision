@@ -1,21 +1,18 @@
-FROM node:24-slim AS webbuild
-WORKDIR /web
-COPY web/package.json web/package-lock.json ./
-RUN npm ci
-COPY web/ ./
-ENV VITE_API_URL=/api
-RUN npm run build
-
 FROM caddy:2-alpine AS web
+ARG SOURCE_REVISION=local
+LABEL org.opencontainers.image.revision=$SOURCE_REVISION
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY --from=webbuild /web/dist /srv
+COPY web/dist /srv
+COPY data/Initial-sigml-files /srv/signs
 
 FROM python:3.12-slim AS api
+ARG SOURCE_REVISION=local
+LABEL org.opencontainers.image.revision=$SOURCE_REVISION
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 SIGN_ASSET_DIR=/app/signs
 COPY backend/requirements.txt .
 RUN pip install -r requirements.txt
-COPY backend/ .
+COPY backend/app ./app
 COPY data/Initial-sigml-files /app/signs
 RUN useradd --system app
 USER app

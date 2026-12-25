@@ -2,7 +2,7 @@ name: Build SignVision Android APK
 
 on:
   push:
-    branches: [capacitor-app]
+    branches: [main]
     paths:
       - "web/**"
       - ".github/workflows/build-android.yml"
