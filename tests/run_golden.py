@@ -57,9 +57,11 @@ def main() -> int:
             is_changed = glosses != baseline
             comparison = "baseline changed" if is_changed else "baseline match"
             changed += is_changed
+        error = result.get("error")
+        error_note = f"; error={error!r}" if error and not passed else ""
         print(
             f"{index:02d}: {'OK' if passed else 'ERROR'} {glosses!r} "
-            f"({comparison}; {case['review_status']})"
+            f"({comparison}; {case['review_status']}{error_note})"
         )
         if baseline is not None and glosses != baseline:
             print(f"    baseline={baseline!r}")

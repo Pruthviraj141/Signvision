@@ -31,7 +31,34 @@
 ## Baseline test and golden results
 
 - Backend tests in the repository `.venv` (Python 3.14.11, spaCy 3.8.16, `en_core_web_sm` loaded): 122 passed, 3 failed, and 13 skipped. The failures are the existing semicolon/newline sentence split expectation and two semantic-preservation tests whose sign-asset assertions require the missing `HELP` mapping. All 13 skipped tests are in `backend/tests/test_transcribe.py`; server-side transcription is intentionally disabled for deployment v1.
-- `tests/golden.jsonl` captures the current local-fallback GLOSS for 36 cases. Cases requiring Groq are recorded as unavailable rather than sending test sentences to an external service. Every expected gloss is marked `needs human review`.
+- The 36-case golden runner completed against the local API with 7-second spacing to stay within the 10-request/60-second limit: 33 responses succeeded, 3 failed, 11 matched the saved baseline, 22 differed, and 3 had no baseline. The saved baseline was captured on the lightweight fallback; this run had `en_core_web_sm` loaded, so differences are model-route changes, not a GLOSS-accuracy certification. All expected glosses remain marked `needs human review`.
+- Changed outputs (saved baseline → current model-backed output):
+
+  | Case | Input | Baseline → current | Observed change; human review required |
+  |---|---|---|---|
+  | 02 | I do not like coffee. | `I LIKE NOT NOT` → `I COFFEE LIKE NOT` | Restored object; removed duplicate negation. |
+  | 03 | She bought a new book yesterday. | `YESTERDAY SHE NEW BOUGHT` → `YESTERDAY SHE BOOK NEW BUY` | Restored BOOK; normalized BOUGHT to BUY. |
+  | 05 | Are you coming home? | `YOU HOME COMING Q` → `YOU HOME COME Q` | Normalized verb form. |
+  | 06 | Where is the nearest hospital? | `NEAREST HOSPITAL WHERE` → `HOSPITAL NEAR WHERE` | Changed adjective form and token order. |
+  | 07 | Why did Rahul call me? | `YESTERDAY RAHUL ME CALL WHY` → `RAHUL I CALL WHY` | Removed unsupported time marker; changed ME to I. |
+  | 08 | Please help my brother. | `I BROTHER` → `I BROTHER HELP` | Restored HELP. |
+  | 09 | The children are playing outside. | `CHILDREN OUTSIDE PLAYING` → `CHILD OUTSIDE PLAY` | Normalized noun and verb forms. |
+  | 10 | I was not feeling well. | `YESTERDAY I FEELING NOT NOT` → `I FEEL NOT` | Removed duplicate negation/time marker; normalized FEELING and dropped WELL. |
+  | 11 | If it rains, we will stay home. | `FUTURE IT RAINS` → `IT RAIN WE HOME STAY` | Added the consequence clause, normalized RAINS, and removed FUTURE marker. |
+  | 12 | Can you read this letter? | `YOU LETTER READ Q` → `YOU THIS LETTER READ Q` | Restored THIS. |
+  | 13 | My name is Asha. | `I NAME MY` → `I NAME ASHA` | Replaced MY with the proper name. |
+  | 14 | Asha lives in Pune. | `ASHA IN LIVES` → `ASHA IN PUNE LIVE` | Restored PUNE; normalized LIVES to LIVE. |
+  | 15 | I am eating. You are reading. | `I EATING` / `YOU READING` → `I EAT` / `YOU READ` | Preserved both results; normalized both verbs. |
+  | 16 | He came home, but I was sleeping. | `YESTERDAY HE HOME CAME` → `BUT HE I HOME COME SLEEP` | Added the second clause; dropped YESTERDAY, changed token order, and normalized verb forms. |
+  | 17 | Do not open the door. | `NOT DOOR OPEN NOT Q` → `DOOR OPEN NOT` | Removed duplicate negation and question marker. |
+  | 18 | Have you eaten food? | `YOU FOOD EATEN Q` → `YOU FOOD EAT Q` | Normalized EATEN to EAT. |
+  | 20 | Good morning, how are you? | `YOU MORNING GOOD HOW` → `MORNING YOU GOOD HOW` | Changed token order. |
+  | 24 | क्या आपने खाना खाया? | `YOU FOOD EATEN Q` → `YOU FOOD EAT Q` | Normalized EATEN to EAT. |
+  | 29 | तुम्ही जेवण केले का? | `YOU FOOD EATEN Q` → `YOU FOOD EAT Q` | Normalized EATEN to EAT. |
+  | 31 | I have three books. | `I BOOKS THREE` → `I THREE BOOK` | Normalized BOOKS to BOOK and changed order. |
+  | 33 | Asha bought twelve apples yesterday. | `YESTERDAY ASHA TWELVE BOUGHT` → `YESTERDAY ASHA TWELVE APPLE BUY` | Restored APPLE; normalized BOUGHT to BUY. |
+  | 34 | If it rains tomorrow, we will stay home. | `TOMORROW IT RAINS` → `IT RAIN WE HOME STAY` | Added the consequence clause but lost TOMORROW; review carefully. |
+- Cases 26 and 35 (the repeated Hindi name) and 36 (Marathi negation/number) returned unsuccessful responses with empty glosses; their saved baselines were unavailable without Groq. The runner now prints any response error for follow-up diagnosis.
 - The baseline outputs are not ISL-certified. Do not change backend grammar rules based only on these outputs.
 
 ## Acceptance gates
@@ -40,5 +67,12 @@
 - [x] Browser layout screenshots are reviewed at 360×800, 412×915, and 1280×800.
 - [x] CWASA bridge is checked against the active player API and browser playback passes; Android remains unverified.
 - [ ] Android debug APK builds, installs, and passes the requested interaction checks.
-- [ ] All eligible golden outputs are compared; every difference is explained and human-reviewed.
+- [ ] Golden outputs and differences are documented; ISL expert review is still required, and three language cases failed.
 - [ ] Only after all gates pass: remove `Application/` and obsolete Expo/RN files.
+
+## Verification blockers
+
+- Local API health, one English `/api/process` request, and `/signs/apple.sigml` returned successfully through the Vite proxy; the browser completed a five-sign queue with no SiGML CORS fetch.
+- The production web build measured 418.88 kB JavaScript (97.07 kB gzip) and 11.80 kB CSS. The app bundle contains 1,207 local SiGML files (515,826 bytes); eight dictionary entries have no matching file.
+- Docker image/Compose tests, container memory, startup/latency benchmarks, and Redis-down behavior were not run because no Docker daemon is available. Compose configuration also encounters a malformed pre-existing root `.env`; that file was left untouched.
+- The browser speech service started and stopped, but no microphone transcript was captured in this run. Android installation, microphone permission, rotation, back-button, and offline behavior remain unverified.

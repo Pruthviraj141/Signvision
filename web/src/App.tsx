@@ -76,6 +76,7 @@ export default function App() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const queueRef = useRef<SignItem[]>([]);
   const queueIndexRef = useRef(-1);
+  const queueGenerationRef = useRef(0);
   const playRequestRef = useRef(0);
   const signTextRequestsRef = useRef(new Map<string, Promise<string>>());
   const avatarReadyRef = useRef(false);
@@ -179,12 +180,14 @@ export default function App() {
       if (playRequest !== playRequestRef.current || queueRef.current[index] !== item) return;
       postAvatarMessage({ type: 'play', xmlText, word: item.word });
     } catch {
+      if (playRequest !== playRequestRef.current || queueRef.current[index] !== item) return;
       setError(`Could not load the sign for “${item.word}”. Check the connection and retry.`);
       setStatus('Sign file unavailable');
     }
   }, [loadSignText, postAvatarMessage]);
 
   const startQueue = useCallback(async (items: SignItem[]) => {
+    const queueGeneration = ++queueGenerationRef.current;
     playRequestRef.current += 1;
     signTextRequestsRef.current.clear();
     queueRef.current = items;
@@ -205,15 +208,17 @@ export default function App() {
     let cursor = 0;
     let firstStarted = false;
     const worker = async () => {
-      while (cursor < items.length) {
+      while (cursor < items.length && queueGeneration === queueGenerationRef.current) {
         const index = cursor++;
         try {
           await loadSignText(items[index].url);
+          if (queueGeneration !== queueGenerationRef.current || queueRef.current !== items) return;
           if (index === 0 && !firstStarted) {
             firstStarted = true;
             void playAt(0);
           }
         } catch {
+          if (queueGeneration !== queueGenerationRef.current || queueRef.current !== items) return;
           if (index === 0) {
             setError(`Could not load the sign for “${items[index].word}”. Check the connection and retry.`);
             setStatus('Sign file unavailable');
@@ -281,6 +286,7 @@ export default function App() {
       return;
     }
     const requestId = ++requestIdRef.current;
+    queueGenerationRef.current += 1;
     playRequestRef.current += 1;
     setBusy(true);
     setError('');
@@ -324,6 +330,7 @@ export default function App() {
   }, [handleProcessResponse, language, mode, postAvatarMessage, saveHistoryEntry, startQueue, text]);
 
   const stopPlayback = useCallback(() => {
+    queueGenerationRef.current += 1;
     playRequestRef.current += 1;
     postAvatarMessage({ type: 'stop' });
     setPaused(false);
