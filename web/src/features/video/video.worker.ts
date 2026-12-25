@@ -24,7 +24,7 @@ type ClassifierModel = {
 
 type Request =
   | { id: number; type: 'init'; baseUrl: string }
-  | { id: number; type: 'frame'; bitmap: ImageBitmap }
+  | { id: number; type: 'frame'; bitmap: ImageBitmap; timestampMs: number }
   | { id: number; type: 'classify'; features: ArrayBuffer; handCounts: number[]; totalFrames: number; duration: number }
   | { id: number; type: 'close' };
 
@@ -73,36 +73,57 @@ const phrases: Record<string, string> = {
 let landmarker: HandLandmarker | undefined;
 let classifier: ClassifierModel | undefined;
 
+function norm3(x: number, y: number, z: number): number {
+  const xy = Math.fround(Math.fround(x * x) + Math.fround(y * y));
+  return Math.fround(Math.sqrt(Math.fround(xy + Math.fround(z * z))));
+}
+
 function extractHand(landmarks: HandLandmarkerResult['landmarks'][number]): Float32Array {
+  const coordinates = new Float32Array(landmarks.length * 3);
+  landmarks.forEach((landmark, index) => {
+    coordinates[index * 3] = landmark.x;
+    coordinates[index * 3 + 1] = landmark.y;
+    coordinates[index * 3 + 2] = landmark.z;
+  });
   const result = new Float32Array(FEATURES_PER_HAND);
-  const wrist = landmarks[0];
-  const middleMcp = landmarks[9];
-  const scale = Math.max(
-    Math.hypot(middleMcp.x - wrist.x, middleMcp.y - wrist.y, middleMcp.z - wrist.z),
-    1e-4,
-  );
+  const wrist = coordinates.subarray(0, 3);
+  const middleMcp = coordinates.subarray(27, 30);
+  const scale = Math.max(norm3(
+    Math.fround(middleMcp[0] - wrist[0]),
+    Math.fround(middleMcp[1] - wrist[1]),
+    Math.fround(middleMcp[2] - wrist[2]),
+  ), 1e-4);
   result[0] = 1;
-  result[1] = wrist.x;
-  result[2] = wrist.y;
-  result[3] = wrist.z;
+  result[1] = wrist[0];
+  result[2] = wrist[1];
+  result[3] = wrist[2];
   result[4] = scale;
 
   for (let index = 0; index < landmarks.length; index += 1) {
-    const landmark = landmarks[index];
     const offset = 5 + index * 3;
-    result[offset] = (landmark.x - wrist.x) / scale;
-    result[offset + 1] = (landmark.y - wrist.y) / scale;
-    result[offset + 2] = (landmark.z - wrist.z) / scale;
+    result[offset] = Math.fround(Math.fround(coordinates[index * 3] - wrist[0]) / scale);
+    result[offset + 1] = Math.fround(Math.fround(coordinates[index * 3 + 1] - wrist[1]) / scale);
+    result[offset + 2] = Math.fround(Math.fround(coordinates[index * 3 + 2] - wrist[2]) / scale);
   }
 
   FINGERTIPS.forEach((tipIndex, index) => {
-    const tip = landmarks[tipIndex];
-    result[68 + index] = Math.hypot(tip.x - wrist.x, tip.y - wrist.y, tip.z - wrist.z) / scale;
+    const offset = tipIndex * 3;
+    const distance = norm3(
+      Math.fround(coordinates[offset] - wrist[0]),
+      Math.fround(coordinates[offset + 1] - wrist[1]),
+      Math.fround(coordinates[offset + 2] - wrist[2]),
+    );
+    result[68 + index] = distance / scale;
   });
   FINGERTIPS.slice(1).forEach((tipIndex, index) => {
-    const tip = landmarks[tipIndex];
-    const thumb = landmarks[4];
-    result[73 + index] = Math.hypot(tip.x - thumb.x, tip.y - thumb.y, tip.z - thumb.z) / scale;
+    const tipOffset = tipIndex * 3;
+    const thumbOffset = 4 * 3;
+    const distance = norm3(
+      Math.fround(coordinates[tipOffset] - coordinates[thumbOffset]),
+      Math.fround(coordinates[tipOffset + 1] - coordinates[thumbOffset + 1]),
+      Math.fround(coordinates[tipOffset + 2] - coordinates[thumbOffset + 2]),
+    );
+    result[73 + index] = distance / scale;
   });
   return result;
 }
@@ -267,8 +288,18 @@ self.onmessage = async (event: MessageEvent<Request>) => {
       try {
         const result = landmarker.detect(bitmap);
         const features = extractFrame(result);
+        const landmarks = result.landmarks.map(hand =>
+          hand.map(landmark => [landmark.x, landmark.y] as const),
+        );
         self.postMessage(
-          { id: message.id, type: 'frame', features: features.buffer, handsDetected: result.landmarks.length },
+          {
+            id: message.id,
+            type: 'frame',
+            timestampMs: message.timestampMs,
+            features: features.buffer,
+            handsDetected: result.landmarks.length,
+            landmarks,
+          },
           { transfer: [features.buffer] },
         );
       } finally {
