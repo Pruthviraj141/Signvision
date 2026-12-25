@@ -1061,42 +1061,77 @@ def detect_phrases_llm(sentence: str, analysis: Dict[str, List[str]]) -> Dict[st
     return result
 
 
+_SIGN_REPAIR_CACHE: Dict[str, Optional[str]] = {}
+_SIGN_REPAIR_CACHE_MAX = 512
+
+
 def suggest_sign_supported_gloss(
     sentence: str,
     gloss_tokens: List[str],
     supported_tokens: List[str],
     alternatives: Dict[str, List[str]],
 ) -> Optional[List[str]]:
-    """Ask Groq to resolve unsupported gloss concepts using only playable alternatives."""
-    prompt = f"""You are selecting ISL gloss tokens for signs that exist in a dictionary.
-Sentence: {sentence!r}
-Current gloss tokens: {gloss_tokens}
-Tokens that already have signs and must be kept: {supported_tokens}
-Unsupported token alternatives (each list contains playable dictionary signs): {alternatives}
-
-Preserve the sentence meaning and ISL token order. Replace an unsupported token only with a
-semantically equivalent token from its listed alternatives. Keep unsupported tokens unchanged
-when no listed alternative is appropriate. Do not add or remove other tokens. Return JSON only:
-{{"gloss_tokens": ["YOU", "GOOD"]}}"""
-    parsed = call_llm(prompt, max_tokens=256)
-    proposed = parsed.get("gloss_tokens") if isinstance(parsed, dict) else None
-    if not isinstance(proposed, list):
-        return None
-
-    normalized = [str(token).strip().upper() for token in proposed if str(token).strip()]
-    current = [str(token).strip().upper() for token in gloss_tokens if str(token).strip()]
-    supported = {str(token).strip().upper() for token in supported_tokens if str(token).strip()}
-    allowed_alternatives = {
-        str(option).strip().upper()
-        for options in alternatives.values()
-        for option in options
-        if str(option).strip()
+    """Ask Groq to map only unsupported gloss concepts to playable dictionary signs (token-efficient)."""
+    filtered_alts = {
+        str(k).strip().upper(): [str(v).strip().upper() for v in opts[:5] if str(v).strip()]
+        for k, opts in alternatives.items()
+        if opts
     }
-    if not normalized or not supported.issubset(normalized):
+    if not filtered_alts:
         return None
-    if any(token not in current and token not in allowed_alternatives for token in normalized):
-        return None
-    return normalized
+
+    # Resolve any missing tokens already cached before spending Groq tokens
+    resolved_map: Dict[str, Optional[str]] = {}
+    uncached_alts: Dict[str, List[str]] = {}
+    for missing_tok, opts in filtered_alts.items():
+        cache_key = f"{missing_tok}|{'|'.join(opts)}"
+        if cache_key in _SIGN_REPAIR_CACHE:
+            resolved_map[missing_tok] = _SIGN_REPAIR_CACHE[cache_key]
+        else:
+            uncached_alts[missing_tok] = opts
+
+    if uncached_alts:
+        prompt = (
+            f"Map missing ISL glosses to the closest semantic match from choices, or NONE.\n"
+            f"Context: {sentence[:160]!r}\n"
+            f"Choices: {uncached_alts}\n"
+            f"Return JSON only: {{\"WORD\": \"CHOICE_OR_NONE\"}}"
+        )
+        parsed = call_llm(prompt, max_tokens=96)
+        if isinstance(parsed, dict):
+            # Support both compact {"WORD": "CHOICE"} and legacy {"gloss_tokens": [...]}
+            if isinstance(parsed.get("gloss_tokens"), list):
+                proposed = [str(t).strip().upper() for t in parsed["gloss_tokens"] if str(t).strip()]
+                current = [str(t).strip().upper() for t in gloss_tokens if str(t).strip()]
+                supported = {str(t).strip().upper() for t in supported_tokens if str(t).strip()}
+                allowed = {o for opts in filtered_alts.values() for o in opts}
+                if proposed and supported.issubset(proposed) and not any(
+                    t not in current and t not in allowed for t in proposed
+                ):
+                    return proposed
+                return None
+
+            for missing_tok, opts in uncached_alts.items():
+                choice = parsed.get(missing_tok)
+                choice_clean = str(choice).strip().upper() if choice is not None else "NONE"
+                picked = choice_clean if choice_clean in opts else None
+                resolved_map[missing_tok] = picked
+                cache_key = f"{missing_tok}|{'|'.join(opts)}"
+                if len(_SIGN_REPAIR_CACHE) >= _SIGN_REPAIR_CACHE_MAX:
+                    _SIGN_REPAIR_CACHE.clear()
+                _SIGN_REPAIR_CACHE[cache_key] = picked
+
+    updated = False
+    new_tokens: List[str] = []
+    for tok in gloss_tokens:
+        tok_u = str(tok).strip().upper()
+        replacement = resolved_map.get(tok_u)
+        if replacement:
+            new_tokens.append(replacement)
+            updated = True
+        else:
+            new_tokens.append(tok_u)
+    return new_tokens if updated else None
 
 
 def apply_isl_rules(parsed_data: Union[SemanticFrame, Dict[str, Any]], tokens: List[str]) -> Dict[str, Any]:

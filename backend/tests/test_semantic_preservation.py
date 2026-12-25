@@ -30,10 +30,6 @@ def setup_test():
     word_lookup_service.initialize()
 
 
-@pytest.mark.xfail(
-    reason="HELP is absent from the canonical dictionary; help-me/help-you assets are not mapped to HELP.",
-    strict=True,
-)
 def test_target_sentence_semantic_preservation_and_zero_groq():
     """
     Target Problem: "If you need any help, just make a sign of P"
@@ -169,10 +165,6 @@ def test_missing_vocabulary_fingerspelling():
         assert letter in resolved_letters, f"Letter '{letter}' must be fingerspelled"
 
 
-@pytest.mark.xfail(
-    reason="HELP is absent from the canonical dictionary; help-me/help-you assets are not mapped to HELP.",
-    strict=True,
-)
 def test_end_to_end_api_target_sentence():
     """Verify full FastAPI /process pipeline for the target sentence."""
     client = TestClient(app)

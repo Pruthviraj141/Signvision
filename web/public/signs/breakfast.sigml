@@ -1,0 +1,29 @@
+<!-- filename: breakfast.sigml -->
+<sigml>
+  <hamgestural_sign gloss="BREAKFAST">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="flat" thumbpos="out"/>
+        <handconfig handshape="flat" thumbpos="out"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="u" palmor="i"/>
+        <handconfig extfidir="r" palmor="d"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="close" location="chest"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <directedmotion direction="u" size="medium"/>
+    </sign_manual>
+    <sign_manual>
+      <handconfig handshape="pinch" thumbpos="opposed"/>
+      <handconfig extfidir="u" palmor="i"/>
+      <location_bodyarm contact="close" location="mouth"/>
+      <rpt_motion repetition="from_start">
+        <directedmotion direction="i" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

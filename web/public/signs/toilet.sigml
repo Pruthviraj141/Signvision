@@ -1,0 +1,14 @@
+<!-- filename: toilet.sigml -->
+<sigml>
+  <hamgestural_sign gloss="TOILET">
+    
+    <sign_manual>
+      <handconfig handshape="fist" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="l"/>
+      <location_bodyarm contact="close" location="chest" side="right_at"/>
+      <rpt_motion repetition="from_start">
+        <wristmotion motion="twisting" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

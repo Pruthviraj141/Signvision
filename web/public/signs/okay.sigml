@@ -1,0 +1,12 @@
+<!-- filename: okay.sigml -->
+<sigml>
+  <hamgestural_sign gloss="OKAY">
+    
+    <sign_manual>
+      <handconfig handshape="fist" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="l"/>
+      <location_bodyarm contact="close" location="chest" side="right_at"/>
+      <directedmotion direction="o" size="small"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

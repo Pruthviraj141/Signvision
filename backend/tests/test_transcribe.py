@@ -30,9 +30,27 @@ def test_transcribe_uses_whisper_without_a_language_hint(client):
     assert response.status_code == 200
     assert response.json() == {"success": True, "text": "Thank you"}
     kwargs = groq.audio.transcriptions.create.call_args.kwargs
-    assert kwargs["model"] == "whisper-large-v3-turbo"
+    assert kwargs["model"] == "whisper-large-v3"
     assert "language" not in kwargs
     assert kwargs["file"] == ("recording.webm", b"webm-audio", "audio/webm")
+
+
+def test_transcribe_passes_explicit_marathi_language(client):
+    groq = MagicMock()
+    groq.api_key = "configured"
+    groq.with_options.return_value = groq
+    groq.audio.transcriptions.create.return_value = SimpleNamespace(text="नमस्कार")
+
+    with patch("backend.app.main.llm_client", groq):
+        response = client.post(
+            "/transcribe",
+            data={"language": "mr"},
+            files={"file": ("recording.webm", b"webm-audio", "audio/webm")},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"success": True, "text": "नमस्कार"}
+    assert groq.audio.transcriptions.create.call_args.kwargs["language"] == "mr"
 
 
 def test_transcribe_retries_non_latin_non_devanagari_output_with_hindi(client):

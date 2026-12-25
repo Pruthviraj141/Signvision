@@ -1,0 +1,14 @@
+<!-- filename: history.sigml -->
+<sigml>
+  <hamgestural_sign gloss="HISTORY">
+    
+    <sign_manual>
+      <handconfig handshape="finger23" thumbpos="across"/>
+      <handconfig extfidir="u" palmor="l"/>
+      <location_bodyarm contact="close" location="head" side="right_at"/>
+      <rpt_motion repetition="from_start">
+        <directedmotion direction="i" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

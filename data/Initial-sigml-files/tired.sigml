@@ -1,0 +1,12 @@
+<!-- filename: tired.sigml -->
+<sigml>
+  <hamgestural_sign gloss="TIRED">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="flat" mainbend="bent" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="i"/>
+      <location_bodyarm contact="touch" location="chest"/>
+      <directedmotion direction="d" size="small"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

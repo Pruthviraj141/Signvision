@@ -1,0 +1,26 @@
+<!-- filename: start.sigml -->
+<sigml>
+  <hamgestural_sign gloss="START">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="finger2" thumbpos="across"/>
+        <handconfig handshape="finger23" thumbpos="across"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="ol" palmor="l"/>
+        <handconfig extfidir="or" palmor="r"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="close" location="chest"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <tgt_motion>
+        <wristmotion motion="twisting" size="small"/>
+        <location_hand contact="touch" digits="23" location="midjoint">
+          <location_hand digits="2" location="tip"/>
+        </location_hand>
+      </tgt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

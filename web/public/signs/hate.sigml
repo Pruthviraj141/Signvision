@@ -1,0 +1,12 @@
+<!-- filename: hate.sigml -->
+<sigml>
+  <hamgestural_sign gloss="HATE">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="finger2345" thumbpos="opposed"/>
+      <handconfig extfidir="u" palmor="o"/>
+      <location_bodyarm contact="close" location="chest"/>
+      <directedmotion direction="o" size="medium"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

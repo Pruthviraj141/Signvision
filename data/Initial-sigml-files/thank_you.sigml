@@ -1,0 +1,18 @@
+<!-- thank_you.sigml -->
+<sigml>
+  <hamgestural_sign gloss="THANK YOU">
+    
+      <sign_manual>
+        <handconfig handshape="flat" thumbpos="out"/>
+        <handconfig extfidir="u" palmor="i"/>
+        <location_bodyarm contact="touch" location="chin"/>
+        <tgt_motion>
+          <changestore/>
+          <directedmotion direction="o" size="medium"/>
+          <handconfig extfidir="o" palmor="u"/>
+          <location_bodyarm contact="close" location="chest"/>
+        </tgt_motion>
+      </sign_manual>
+    
+  </hamgestural_sign>
+</sigml>

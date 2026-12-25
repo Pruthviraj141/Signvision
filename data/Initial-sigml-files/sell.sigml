@@ -1,0 +1,14 @@
+<!-- filename: sell.sigml -->
+<sigml>
+  <hamgestural_sign gloss="SELL">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="pinch" thumbpos="opposed"/>
+      <handconfig extfidir="o" palmor="d"/>
+      <location_bodyarm contact="close" location="chest"/>
+      <rpt_motion repetition="from_start">
+        <wristmotion motion="swinging" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

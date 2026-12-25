@@ -1,0 +1,18 @@
+<!-- filename: milk.sigml -->
+<sigml>
+  <hamgestural_sign gloss="MILK">
+    
+    <sign_manual>
+      <handconfig handshape="fist" thumbpos="across"/>
+      <handconfig extfidir="u" palmor="l"/>
+      <location_bodyarm contact="close" location="chest" side="right_at"/>
+      <rpt_motion repetition="from_start">
+        <tgt_motion>
+          <changestore/>
+          <handconfig handshape="finger2345" thumbpos="out"/>
+          <handconfig handshape="fist" thumbpos="across"/>
+        </tgt_motion>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

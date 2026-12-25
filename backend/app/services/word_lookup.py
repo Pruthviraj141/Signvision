@@ -463,19 +463,32 @@ class WordLookupService:
                     results.extend(sub_results)
                     continue
 
-            res = self.lookup(token_clean, use_semantic_fallback=use_semantic_fallback)
-            if res.found and res.s3_url:
-                results.append(res)
-            elif self.is_eligible_for_fingerspelling(token_clean, named_entities=named_entities):
-                # Fingerspelling strictly restricted to eligible Names / Acronyms / single letters
+            ne_set = {ne.strip().upper() for ne in (named_entities or []) if ne}
+            is_named_entity = token_clean in ne_set or any(token_clean in ne.split() for ne in ne_set)
+
+            exact_or_morph = self.lookup(token_clean, use_semantic_fallback=False)
+            if exact_or_morph.found and exact_or_morph.s3_url:
+                results.append(exact_or_morph)
+            elif is_named_entity and self.is_eligible_for_fingerspelling(token_clean, named_entities=named_entities):
                 letter_results = self.lookup_fingerspell(token_clean)
                 if letter_results:
                     results.extend(letter_results)
                 else:
-                    results.append(res)
+                    results.append(exact_or_morph)
             else:
-                # Regular vocabulary with no sign match: keep as ungrounded result (do NOT decompose to letters)
-                results.append(res)
+                res = self.lookup(token_clean, use_semantic_fallback=use_semantic_fallback)
+                if res.found and res.s3_url:
+                    results.append(res)
+                elif self.is_eligible_for_fingerspelling(token_clean, named_entities=named_entities):
+                    # Fingerspelling strictly restricted to eligible Names / Acronyms / single letters
+                    letter_results = self.lookup_fingerspell(token_clean)
+                    if letter_results:
+                        results.extend(letter_results)
+                    else:
+                        results.append(res)
+                else:
+                    # Regular vocabulary with no sign match: keep as ungrounded result (do NOT decompose to letters)
+                    results.append(res)
         return results
 
     def get_all_words(self) -> List[str]:

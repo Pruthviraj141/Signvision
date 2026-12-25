@@ -1,0 +1,25 @@
+<!-- family.sigml -->
+<sigml>
+  <hamgestural_sign gloss="FAMILY">
+    
+      <sign_manual both_hands="true" lr_symm="true">
+        <handconfig handshape="finger2" thumbpos="opposed"/>
+        <handconfig extfidir="o" palmor="l"/>
+        <location_bodyarm contact="close" location="chest"/>
+        <tgt_motion>
+          <location_hand contact="touch" digits="2" location="tip">
+            <location_hand digits="2" location="tip"/>
+          </location_hand>
+        </tgt_motion>
+        <circularmotion axis="u" size="medium" start="o"/>
+        <tgt_motion>
+          <changestore/>
+          <handconfig extfidir="o" palmor="i"/>
+          <location_hand contact="touch" location="pinkyside">
+            <location_hand location="pinkyside"/>
+          </location_hand>
+        </tgt_motion>
+      </sign_manual>
+    
+  </hamgestural_sign>
+</sigml>

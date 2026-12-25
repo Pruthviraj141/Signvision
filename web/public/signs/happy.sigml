@@ -1,0 +1,14 @@
+<!-- filename: happy.sigml -->
+<sigml>
+  <hamgestural_sign gloss="HAPPY">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="flat" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="i"/>
+      <location_bodyarm contact="touch" location="chest"/>
+      <rpt_motion repetition="from_start">
+        <directedmotion direction="u" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

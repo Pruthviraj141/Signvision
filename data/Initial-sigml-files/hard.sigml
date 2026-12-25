@@ -1,0 +1,26 @@
+<!-- filename: hard.sigml -->
+<sigml>
+  <hamgestural_sign gloss="HARD">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="finger23" mainbend="hooked"/>
+        <handconfig handshape="finger23" mainbend="hooked"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="u" palmor="l"/>
+        <handconfig extfidir="u" palmor="r"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="close" location="chest"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <tgt_motion>
+        <directedmotion direction="d" size="small"/>
+        <location_hand contact="touch" digits="23" location="midjoint">
+          <location_hand digits="23" location="midjoint"/>
+        </location_hand>
+      </tgt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

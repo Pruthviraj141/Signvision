@@ -1,0 +1,23 @@
+<!-- filename: banana.sigml -->
+<sigml>
+  <hamgestural_sign gloss="BANANA">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="pinch" thumbpos="opposed"/>
+        <handconfig handshape="finger2" thumbpos="across"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="d" palmor="l"/>
+        <handconfig extfidir="u" palmor="r"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="close" location="chest"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <rpt_motion repetition="from_start">
+        <directedmotion direction="d" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

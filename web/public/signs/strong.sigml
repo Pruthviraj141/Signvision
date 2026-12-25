@@ -1,0 +1,12 @@
+<!-- filename: strong.sigml -->
+<sigml>
+  <hamgestural_sign gloss="STRONG">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="fist" thumbpos="across"/>
+      <handconfig extfidir="u" palmor="l"/>
+      <location_bodyarm contact="close" location="shoulders"/>
+      <directedmotion direction="d" size="small"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

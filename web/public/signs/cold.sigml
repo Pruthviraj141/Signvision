@@ -1,0 +1,14 @@
+<!-- filename: cold.sigml -->
+<sigml>
+  <hamgestural_sign gloss="COLD">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="fist" thumbpos="across"/>
+      <handconfig extfidir="u" palmor="l"/>
+      <location_bodyarm contact="close" location="chest"/>
+      <rpt_motion repetition="from_start">
+        <wristmotion motion="swinging" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

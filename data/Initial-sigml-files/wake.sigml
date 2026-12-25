@@ -1,0 +1,16 @@
+<!-- filename: wake.sigml -->
+<sigml>
+  <hamgestural_sign gloss="WAKE">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="pinch" thumbpos="opposed"/>
+      <handconfig extfidir="u" palmor="i"/>
+      <location_bodyarm contact="close" location="eyes"/>
+      <tgt_motion>
+        <changestore/>
+        <directedmotion direction="o" size="small"/>
+        <handconfig handshape="finger2" thumbpos="out"/>
+      </tgt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

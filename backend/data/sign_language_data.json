@@ -7074,14 +7074,371 @@
     "category": "",
     "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/zoo.sigml"
   },
-  "\u0926\u0941\u0930\u094d\u0917\u093e": {
+  "दुर्गा": {
     "anchors": [],
     "category": "",
-    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/\u0938\u094d\u0915\u0942\u0932_\u092c\u0938.sigml"
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/स्कूल_बस.sigml"
   },
-  "\u0938\u094d\u0915\u0942\u0932 \u092c\u0938": {
+  "स्कूल बस": {
     "anchors": [],
     "category": "",
-    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/\u0938\u094d\u0915\u0942\u0932_\u092c\u0938.sigml"
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/स्कूल_बस.sigml"
+  },
+  "BANANA": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/banana.sigml"
+  },
+  "BREAKFAST": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/breakfast.sigml"
+  },
+  "CLEAN": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/clean.sigml"
+  },
+  "COFFEE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/coffee.sigml"
+  },
+  "COLD": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/cold.sigml"
+  },
+  "DINNER": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/dinner.sigml"
+  },
+  "DIRTY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/dirty.sigml"
+  },
+  "DISCIPLINE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/discipline.sigml"
+  },
+  "EXCUSE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/excuse.sigml"
+  },
+  "FAIL": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/fail.sigml"
+  },
+  "FAMILY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/family.sigml"
+  },
+  "FAST": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/fast.sigml"
+  },
+  "FEE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/fee.sigml"
+  },
+  "FINE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/fine.sigml"
+  },
+  "FORGET": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/forget.sigml"
+  },
+  "GEOGRAPHY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/geography.sigml"
+  },
+  "GIVE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/give.sigml"
+  },
+  "GOODBYE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/goodbye.sigml"
+  },
+  "HAPPY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/happy.sigml"
+  },
+  "HARD": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/hard.sigml"
+  },
+  "HATE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/hate.sigml"
+  },
+  "HEAR": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/hear.sigml"
+  },
+  "HELP": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/help.sigml"
+  },
+  "HISTORY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/history.sigml"
+  },
+  "HOLIDAY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/holiday.sigml"
+  },
+  "HOMEWORK": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/homework.sigml"
+  },
+  "HOT": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/hot.sigml"
+  },
+  "LAST": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/last.sigml"
+  },
+  "LESSON": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/lesson.sigml"
+  },
+  "LISTEN": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/listen.sigml"
+  },
+  "LOOK": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/look.sigml"
+  },
+  "LUNCH": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/lunch.sigml"
+  },
+  "MATH": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/math.sigml"
+  },
+  "MILK": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/milk.sigml"
+  },
+  "MONTH": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/month.sigml"
+  },
+  "OKAY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/okay.sigml"
+  },
+  "PRINCIPAL": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/principal.sigml"
+  },
+  "REMEMBER": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/remember.sigml"
+  },
+  "RICE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/rice.sigml"
+  },
+  "RULES": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/rules.sigml"
+  },
+  "SATURDAY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/saturday.sigml"
+  },
+  "SELL": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/sell.sigml"
+  },
+  "SIT": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/sit.sigml"
+  },
+  "SOAP": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/soap.sigml"
+  },
+  "SOME": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/some.sigml"
+  },
+  "STAND": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/stand.sigml"
+  },
+  "START": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/start.sigml"
+  },
+  "STOP": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/stop.sigml"
+  },
+  "STRONG": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/strong.sigml"
+  },
+  "STUDY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/study.sigml"
+  },
+  "TEA": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/tea.sigml"
+  },
+  "TEST": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/test.sigml"
+  },
+  "TIRED": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/tired.sigml"
+  },
+  "TOILET": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/toilet.sigml"
+  },
+  "WAKE": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/wake.sigml"
+  },
+  "WALK": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/walk.sigml"
+  },
+  "WEAK": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/weak.sigml"
+  },
+  "WEDNESDAY": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/wednesday.sigml"
+  },
+  "WEEK": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/week.sigml"
+  },
+  "YEAR": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/year.sigml"
+  },
+  "EVERYDAY": {
+    "anchors": [
+      "EVERY DAY"
+    ],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/everyday.sigml"
+  },
+  "MARRIED": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/married.sigml"
+  },
+  "WALL CLOCK": {
+    "anchors": [
+      "WALL-CLOCK"
+    ],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/wall-clock.sigml"
+  },
+  "WIPE OFF": {
+    "anchors": [
+      "WIPE-OFF"
+    ],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/wipe-off.sigml"
+  },
+  "ANOTHER TIME": {
+    "anchors": [],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/anothertime.sigml"
+  },
+  "100": {
+    "anchors": [
+      "HUNDRED"
+    ],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/100.sigml"
+  },
+  "11": {
+    "anchors": [
+      "ELEVEN"
+    ],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/11.sigml"
+  },
+  "13": {
+    "anchors": [
+      "THIRTEEN"
+    ],
+    "category": "",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/13.sigml"
+  },
+  "AND": {
+    "anchors": [],
+    "category": "conjunction",
+    "s3_url": "https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/and.sigml"
   }
 }

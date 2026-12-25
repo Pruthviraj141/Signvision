@@ -1,0 +1,21 @@
+<!-- filename: some.sigml -->
+<sigml>
+  <hamgestural_sign gloss="SOME">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="flat" thumbpos="out"/>
+        <handconfig handshape="flat" thumbpos="out"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="ol" palmor="l"/>
+        <handconfig extfidir="or" palmor="u"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="close" location="chest"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <directedmotion direction="i" size="small"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

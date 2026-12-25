@@ -1,0 +1,39 @@
+<!-- filename: homework.sigml -->
+<sigml>
+  <hamgestural_sign gloss="HOMEWORK">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="flat" thumbpos="out"/>
+      <handconfig extfidir="ul" palmor="d"/>
+      <location_bodyarm contact="close" location="chin"/>
+      <tgt_motion>
+        <location_hand contact="touch" digits="2" location="tip">
+          <location_hand digits="2" location="tip"/>
+        </location_hand>
+      </tgt_motion>
+    </sign_manual>
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="fist" thumbpos="across"/>
+        <handconfig handshape="fist" thumbpos="across"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="ol" palmor="d"/>
+        <handconfig extfidir="or" palmor="d"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="close" location="chest"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <rpt_motion repetition="from_start">
+        <tgt_motion>
+          <changestore/>
+          <directedmotion direction="d" size="small"/>
+          <location_hand contact="touch" location="wristback">
+            <location_hand location="wristback"/>
+          </location_hand>
+        </tgt_motion>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

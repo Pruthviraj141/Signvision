@@ -1,0 +1,23 @@
+<!-- filename: study.sigml -->
+<sigml>
+  <hamgestural_sign gloss="STUDY">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="flat" thumbpos="out"/>
+        <handconfig handshape="flat" thumbpos="out"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="u" palmor="i"/>
+        <handconfig extfidir="or" palmor="u"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="close" location="forehead" side="right_at"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <rpt_motion repetition="from_start">
+        <wristmotion motion="swinging" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

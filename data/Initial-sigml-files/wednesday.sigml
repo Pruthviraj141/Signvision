@@ -1,0 +1,14 @@
+<!-- filename: wednesday.sigml -->
+<sigml>
+  <hamgestural_sign gloss="WEDNESDAY">
+    
+    <sign_manual>
+      <handconfig handshape="finger234" thumbpos="opposed"/>
+      <handconfig extfidir="u" palmor="l"/>
+      <location_bodyarm contact="close" location="chest" side="right_at"/>
+      <rpt_motion repetition="from_start">
+        <circularmotion axis="o" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

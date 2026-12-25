@@ -1,0 +1,12 @@
+<!-- filename: fast.sigml -->
+<sigml>
+  <hamgestural_sign gloss="FAST">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="finger2" thumbpos="out"/>
+      <handconfig extfidir="o" palmor="l"/>
+      <location_bodyarm contact="close" location="chest"/>
+      <directedmotion direction="i" size="medium"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

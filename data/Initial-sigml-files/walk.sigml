@@ -1,0 +1,14 @@
+<!-- filename: walk.sigml -->
+<sigml>
+  <hamgestural_sign gloss="WALK">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="flat" thumbpos="out"/>
+      <handconfig extfidir="o" palmor="d"/>
+      <location_bodyarm contact="close" location="chest"/>
+      <rpt_motion repetition="from_start">
+        <wristmotion motion="nodding" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

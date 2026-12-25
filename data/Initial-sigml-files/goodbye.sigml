@@ -1,0 +1,14 @@
+<!-- filename: goodbye.sigml -->
+<sigml>
+  <hamgestural_sign gloss="GOODBYE">
+    
+    <sign_manual>
+      <handconfig handshape="flat" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="o"/>
+      <location_bodyarm contact="close" location="shoulders" side="right_at"/>
+      <rpt_motion repetition="from_start">
+        <wristmotion motion="nodding" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

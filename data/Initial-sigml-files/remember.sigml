@@ -1,0 +1,26 @@
+<!-- filename: remember.sigml -->
+<sigml>
+  <hamgestural_sign gloss="REMEMBER">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="fist" thumbpos="out"/>
+        <handconfig handshape="fist" thumbpos="out"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="u" palmor="l"/>
+        <handconfig extfidir="o" palmor="r"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="touch" location="forehead" side="right_at"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <tgt_motion>
+        <directedmotion direction="d" size="medium"/>
+        <location_hand contact="touch" digits="1" location="tip">
+          <location_hand digits="1" location="tip"/>
+        </location_hand>
+      </tgt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

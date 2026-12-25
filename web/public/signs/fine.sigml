@@ -1,0 +1,11 @@
+<!-- filename: fine.sigml -->
+<sigml>
+  <hamgestural_sign gloss="FINE">
+    
+    <sign_manual>
+      <handconfig handshape="finger2345" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="l"/>
+      <location_bodyarm contact="touch" digits="1" location="chest"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

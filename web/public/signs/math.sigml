@@ -1,0 +1,14 @@
+<!-- filename: math.sigml -->
+<sigml>
+  <hamgestural_sign gloss="MATH">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="finger23" thumbpos="across"/>
+      <handconfig extfidir="o" palmor="l"/>
+      <location_bodyarm contact="close" location="chest"/>
+      <rpt_motion repetition="from_start">
+        <directedmotion direction="r" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

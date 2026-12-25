@@ -1,0 +1,12 @@
+<!-- filename: listen.sigml -->
+<sigml>
+  <hamgestural_sign gloss="LISTEN">
+    
+    <sign_manual>
+      <handconfig handshape="cee" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="o"/>
+      <location_bodyarm contact="touch" location="ear" side="right_at"/>
+      <directedmotion direction="o" size="small"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

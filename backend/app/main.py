@@ -12,7 +12,7 @@ from urllib.parse import quote, unquote, urlparse
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Response, Request, Query, UploadFile, File
+from fastapi import FastAPI, Form, HTTPException, Response, Request, Query, UploadFile, File
 from groq import APIConnectionError, APIStatusError
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -66,6 +66,7 @@ async def lifespan(app: FastAPI):
     logger.info("Initializing SignVision backend services...")
     translation_cache.connect()
     word_lookup_service.initialize()
+    semantic_search_service.initialize()
     if nlp is not None:
         nlp("SignVision is ready.")
     logger.info(f"Loaded {word_lookup_service.get_word_count()} sign entries")
@@ -94,7 +95,7 @@ app.add_middleware(
 
 class TextPayload(BaseModel):
     text: str = Field(..., min_length=1, max_length=500)
-    use_semantic_fallback: bool = False
+    use_semantic_fallback: bool = True
     language: Optional[str] = "en"
 
 
@@ -163,32 +164,52 @@ def _process_and_lookup(
         )
 
         missing_signs = [sign for sign in sign_lookups if not sign.found]
-        if missing_signs and settings.ENABLE_GROQ_SIGN_REPAIR:
+        if missing_signs and settings.ENABLE_GROQ_SIGN_REPAIR and settings.get_groq_api_keys():
             alternatives = {
                 sign.original_query.upper(): word_lookup_service.suggest_available_signs(
-                    sign.original_query
+                    sign.original_query, limit=5
                 )
                 for sign in missing_signs
             }
-            try:
-                supported_tokens = [sign.original_query.upper() for sign in sign_lookups if sign.found]
-                revised_tokens = suggest_sign_supported_gloss(
-                    text,
-                    gloss_tokens,
-                    supported_tokens,
-                    alternatives,
-                )
-                if revised_tokens:
-                    revised_signs = word_lookup_service.lookup_gloss_sequence(
-                        revised_tokens,
-                        use_semantic_fallback=use_semantic_fallback,
-                        named_entities=named_entities,
+            alternatives = {k: v for k, v in alternatives.items() if v}
+            if alternatives:
+                try:
+                    supported_tokens = [sign.original_query.upper() for sign in sign_lookups if sign.found]
+                    revised_tokens = suggest_sign_supported_gloss(
+                        text,
+                        gloss_tokens,
+                        supported_tokens,
+                        alternatives,
                     )
-                    if sum(sign.found for sign in revised_signs) > sum(sign.found for sign in sign_lookups):
-                        gloss_result["gloss"] = revised_tokens
-                        sign_lookups = revised_signs
-            except Exception as e:
-                logger.debug("LLM sign fallback failed (%s); keeping original gloss", type(e).__name__)
+                    if revised_tokens:
+                        revised_signs = word_lookup_service.lookup_gloss_sequence(
+                            revised_tokens,
+                            use_semantic_fallback=use_semantic_fallback,
+                            named_entities=named_entities,
+                        )
+                        if sum(sign.found for sign in revised_signs) > sum(sign.found for sign in sign_lookups):
+                            gloss_result["gloss"] = revised_tokens
+                            sign_lookups = revised_signs
+                except Exception as e:
+                    logger.debug("LLM sign fallback failed (%s); keeping original gloss", type(e).__name__)
+
+        # Tier 3: fingerspell remaining short unknown tokens/acronyms (e.g. VIT) when semantic fallback is active
+        if use_semantic_fallback:
+            expanded_lookups = []
+            for sign in sign_lookups:
+                q_clean = (sign.original_query or sign.word).strip().upper()
+                if (
+                    not sign.found
+                    and 2 <= len(q_clean) <= 12
+                    and q_clean.isalnum()
+                    and word_lookup_service.is_eligible_for_fingerspelling(q_clean, named_entities=None)
+                ):
+                    letters = word_lookup_service.lookup_fingerspell(q_clean)
+                    if letters and any(letter.found for letter in letters):
+                        expanded_lookups.extend(letters)
+                        continue
+                expanded_lookups.append(sign)
+            sign_lookups = expanded_lookups
 
         output.append(
             {
@@ -271,19 +292,27 @@ def _needs_hindi_transcription_retry(text: str) -> bool:
     return False
 
 
-def _transcribe_audio(audio: bytes, filename: str, content_type: str) -> str:
-    response = llm_client.with_options(timeout=30.0).audio.transcriptions.create(
-        file=(filename, audio, content_type),
-        model="whisper-large-v3-turbo",
-        response_format="json",
-    )
+def _transcribe_audio(audio: bytes, filename: str, content_type: str, language: Optional[str] = None) -> str:
+    lang_clean = (language or "").strip().lower()
+    explicit_lang = lang_clean if lang_clean in {"en", "hi", "mr"} else None
+    kwargs: Dict[str, Any] = {
+        "file": (filename, audio, content_type),
+        "model": "whisper-large-v3",
+        "response_format": "json",
+        "prompt": "English, हिन्दी, मराठी.",
+    }
+    if explicit_lang:
+        kwargs["language"] = explicit_lang
+
+    response = llm_client.with_options(timeout=30.0).audio.transcriptions.create(**kwargs)
     transcript = (response.text or "").strip()
-    if transcript and _needs_hindi_transcription_retry(transcript):
+    if not explicit_lang and transcript and _needs_hindi_transcription_retry(transcript):
         response = llm_client.with_options(timeout=30.0).audio.transcriptions.create(
             file=(filename, audio, content_type),
-            model="whisper-large-v3-turbo",
+            model="whisper-large-v3",
             response_format="json",
             language="hi",
+            prompt="हिन्दी, मराठी.",
         )
         transcript = (response.text or "").strip()
     return transcript
@@ -381,7 +410,7 @@ async def process_endpoint(payload: TextPayload, response: Response, request: Re
             results = await run_in_threadpool(
                 _process_and_lookup,
                 english_text,
-                use_semantic_fallback=False,
+                use_semantic_fallback=payload.use_semantic_fallback,
                 pre_extracted_frame=pre_extracted_frame,
                 degraded_fallback=degraded_fallback,
             )
@@ -473,7 +502,11 @@ async def process_text_endpoint(payload: TextPayload):
 
 
 @app.post("/transcribe")
-async def transcribe_audio(request: Request, file: UploadFile = File(...)):
+async def transcribe_audio(
+    request: Request,
+    file: UploadFile = File(...),
+    language: Optional[str] = Form(default="auto"),
+):
     client_ip = request.client.host if request.client else "unknown"
     if not _allow_transcribe_request(client_ip):
         raise HTTPException(status_code=429, detail="Speech transcription limit reached. Please wait before trying again.")
@@ -507,6 +540,7 @@ async def transcribe_audio(request: Request, file: UploadFile = File(...)):
             audio,
             f"recording{suffix}",
             content_type,
+            language,
         )
     except (APIConnectionError, APIStatusError) as error:
         logger.warning("Speech transcription provider unavailable (%s)", type(error).__name__)
@@ -518,8 +552,8 @@ async def transcribe_audio(request: Request, file: UploadFile = File(...)):
 
 
 @app.get("/lookup/{word}")
-async def lookup_word_endpoint(word: str, use_semantic_fallback: bool = False):
-    """Lookup a single word and get its sign URL"""
+async def lookup_word_endpoint(word: str, use_semantic_fallback: bool = True):
+    """Lookup a single word and get its sign URL (with cosine + fingerspelling fallback)."""
     result = await run_in_threadpool(
         word_lookup_service.lookup,
         word,
@@ -532,6 +566,31 @@ async def lookup_word_endpoint(word: str, use_semantic_fallback: bool = False):
             result_data["s3_url"] = local_url
         else:
             result_data.update(found=False, s3_url=None, match_type="none")
+
+    if (
+        not result_data["found"]
+        and use_semantic_fallback
+        and 1 <= len(word.strip()) <= 12
+        and word_lookup_service.is_eligible_for_fingerspelling(word.strip(), named_entities=None)
+    ):
+        letters = await run_in_threadpool(word_lookup_service.lookup_fingerspell, word.strip())
+        resolved_letters = []
+        for letter in letters:
+            d = letter.to_dict()
+            if d["found"] and d["s3_url"]:
+                local_url = _local_sign_url(d["s3_url"])
+                if local_url:
+                    d["s3_url"] = local_url
+                else:
+                    d.update(found=False, s3_url=None, match_type="none")
+            resolved_letters.append(d)
+        if resolved_letters and any(item["found"] for item in resolved_letters):
+            first_playable = next(item for item in resolved_letters if item["found"])
+            result_data["found"] = True
+            result_data["match_type"] = "fingerspell"
+            result_data["s3_url"] = first_playable["s3_url"]
+            result_data["signs"] = resolved_letters
+
     return result_data
 
 
@@ -562,7 +621,7 @@ async def health_check():
         "word_count": word_lookup_service.get_word_count(),
         "services": {
             "nlp_spacy": "ready",
-            "semantic_search": "lightweight",
+            "semantic_search": "ready" if semantic_search_service._initialized else "lazy",
             "translation_cache": "connected" if cache_ready else "disabled_or_offline",
         },
     }

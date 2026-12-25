@@ -1,0 +1,12 @@
+<!-- filename: forget.sigml -->
+<sigml>
+  <hamgestural_sign gloss="FORGET">
+    
+    <sign_manual>
+      <handconfig handshape="flat" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="i"/>
+      <location_bodyarm contact="touch" location="forehead" side="left_at"/>
+      <directedmotion direction="r" size="medium"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

@@ -1,0 +1,12 @@
+<!-- filename: hot.sigml -->
+<sigml>
+  <hamgestural_sign gloss="HOT">
+    
+    <sign_manual>
+      <handconfig handshape="finger2345" mainbend="hooked" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="i"/>
+      <location_bodyarm contact="close" location="mouth"/>
+      <directedmotion direction="do" size="medium"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

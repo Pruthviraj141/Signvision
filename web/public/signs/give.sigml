@@ -1,0 +1,12 @@
+<!-- filename: give.sigml -->
+<sigml>
+  <hamgestural_sign gloss="GIVE">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="flat" thumbpos="out"/>
+      <handconfig extfidir="o" palmor="u"/>
+      <location_bodyarm contact="close" location="chest"/>
+      <directedmotion direction="o" size="medium"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

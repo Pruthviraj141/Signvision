@@ -1,0 +1,26 @@
+<!-- filename: principal.sigml -->
+<sigml>
+  <hamgestural_sign gloss="PRINCIPAL">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="finger2" thumbpos="opposed"/>
+        <handconfig handshape="fist" thumbpos="across"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="d" palmor="d"/>
+        <handconfig extfidir="or" palmor="d"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="close" location="chest"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <circularmotion axis="u" size="small"/>
+      <tgt_motion>
+        <location_hand contact="touch" location="wristback">
+          <location_hand digits="2" location="tip"/>
+        </location_hand>
+      </tgt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

@@ -1,0 +1,14 @@
+<!-- filename: rice.sigml -->
+<sigml>
+  <hamgestural_sign gloss="RICE">
+    
+    <sign_manual>
+      <handconfig handshape="pinch" thumbpos="opposed"/>
+      <handconfig extfidir="u" palmor="i"/>
+      <location_bodyarm contact="close" location="mouth"/>
+      <rpt_motion repetition="from_start">
+        <directedmotion direction="i" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

@@ -22,7 +22,9 @@ export interface ProcessResponse {
   error?: string;
 }
 
-export interface LookupResponse extends SignLookup {}
+export interface LookupResponse extends SignLookup {
+  signs?: SignLookup[];
+}
 
 const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
 export const API_BASE_URL = (configuredApiUrl || '/api').replace(/\/+$/, '');
@@ -83,7 +85,7 @@ export function processSentence(text: string, language: string): Promise<Process
   });
 }
 
-export function transcribeAudio(audio: Blob): Promise<{ success: boolean; text: string }> {
+export function transcribeAudio(audio: Blob, language = 'auto'): Promise<{ success: boolean; text: string }> {
   const extensions: Record<string, string> = {
     'audio/webm': 'webm',
     'audio/mp4': 'm4a',
@@ -94,14 +96,19 @@ export function transcribeAudio(audio: Blob): Promise<{ success: boolean; text: 
   const mimeType = audio.type.split(';', 1)[0].toLowerCase();
   const form = new FormData();
   form.append('file', audio, `recording.${extensions[mimeType] || 'webm'}`);
+  if (language) form.append('language', language);
   return request('/transcribe', { method: 'POST', body: form });
 }
 
 export async function lookupWordApi(word: string): Promise<LookupResponse> {
   const result = await request<LookupResponse>(`/lookup/${encodeURIComponent(word.trim())}`);
-  return result.found && result.s3_url
-    ? { ...result, s3_url: resolveSignUrl(result.s3_url) }
-    : result;
+  return {
+    ...result,
+    s3_url: result.found && result.s3_url ? resolveSignUrl(result.s3_url) : result.s3_url,
+    signs: result.signs?.map(item => (
+      item.found && item.s3_url ? { ...item, s3_url: resolveSignUrl(item.s3_url) } : item
+    )),
+  };
 }
 
 export function searchWords(query: string, limit = 5): Promise<{

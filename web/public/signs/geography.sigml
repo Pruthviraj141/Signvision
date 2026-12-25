@@ -1,0 +1,21 @@
+<!-- filename: geography.sigml -->
+<sigml>
+  <hamgestural_sign gloss="GEOGRAPHY">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="cee" thumbpos="out"/>
+        <handconfig handshape="fist" thumbpos="across"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="ol" palmor="d"/>
+        <handconfig extfidir="or" palmor="d"/>
+      </split_handconfig>
+      <split_location>
+        <location_bodyarm contact="close" location="chest"/>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <circularmotion axis="u" size="medium"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

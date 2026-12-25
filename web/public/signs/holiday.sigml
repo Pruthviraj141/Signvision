@@ -1,0 +1,14 @@
+<!-- filename: holiday.sigml -->
+<sigml>
+  <hamgestural_sign gloss="HOLIDAY">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="flat" thumbpos="out"/>
+      <handconfig extfidir="u" palmor="i"/>
+      <location_bodyarm contact="touch" location="shoulders"/>
+      <rpt_motion repetition="from_start">
+        <wristmotion motion="swinging" size="small"/>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

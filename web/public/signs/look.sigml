@@ -1,0 +1,12 @@
+<!-- filename: look.sigml -->
+<sigml>
+  <hamgestural_sign gloss="LOOK">
+    
+    <sign_manual>
+      <handconfig handshape="finger23" thumbpos="across"/>
+      <handconfig extfidir="o" palmor="d"/>
+      <location_bodyarm contact="close" location="eyes" side="right_at"/>
+      <directedmotion direction="o" size="small"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

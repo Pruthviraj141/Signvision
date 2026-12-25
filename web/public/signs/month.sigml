@@ -1,0 +1,23 @@
+<!-- filename: month.sigml -->
+<sigml>
+  <hamgestural_sign gloss="MONTH">
+    
+    <sign_manual both_hands="true">
+      <split_handconfig>
+        <handconfig handshape="finger2" thumbpos="across"/>
+        <handconfig handshape="finger2" thumbpos="across"/>
+      </split_handconfig>
+      <split_handconfig>
+        <handconfig extfidir="d" palmor="d"/>
+        <handconfig extfidir="u" palmor="r"/>
+      </split_handconfig>
+      <split_location>
+        <location_hand contact="touch" digits="2" location="nail">
+          <location_hand digits="2" location="tip"/>
+        </location_hand>
+        <location_bodyarm contact="close" location="chest"/>
+      </split_location>
+      <directedmotion direction="d" size="medium"/>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

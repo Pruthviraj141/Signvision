@@ -31,6 +31,35 @@ const MAX_HISTORY = 30;
 const VIDEO_PATH = '/video-to-english';
 const MAX_RECORDING_MS = 30_000;
 
+interface BrowserSpeechRecognition extends EventTarget {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+
+type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
+
+const SPEECH_LOCALE_MAP: Record<Exclude<Language, 'auto'>, string> = {
+  en: 'en-IN',
+  hi: 'hi-IN',
+  mr: 'mr-IN',
+};
+
 function isAvatar(value: unknown): value is Avatar {
   return typeof value === 'string' && AVATARS.includes(value as Avatar);
 }
@@ -99,6 +128,7 @@ function TextToIslApp() {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [gloss, setGloss] = useState<string[]>([]);
   const [missing, setMissing] = useState<string[]>([]);
+  const [substitutions, setSubstitutions] = useState<Array<{ query: string; sign: string }>>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [queue, setQueue] = useState<SignItem[]>([]);
   const [queueIndex, setQueueIndex] = useState(-1);
@@ -113,6 +143,7 @@ function TextToIslApp() {
   const [showHistory, setShowHistory] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [avatarReady, setAvatarReady] = useState(false);
+  const [avatarStalled, setAvatarStalled] = useState(false);
   const [avatarLoadKey, setAvatarLoadKey] = useState(0);
   const [paused, setPaused] = useState(false);
   const [completionCount, setCompletionCount] = useState(0);
@@ -126,6 +157,7 @@ function TextToIslApp() {
   const avatarReadyRef = useRef(false);
   const pendingQueueRef = useRef<SignItem[] | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const meterAnimationRef = useRef<number | undefined>(undefined);
@@ -202,6 +234,11 @@ function TextToIslApp() {
       if (recorder && recorder.state !== 'inactive') {
         recorder.onstop = null;
         recorder.stop();
+      }
+      if (recognitionRef.current) {
+        recognitionRef.current.onend = null;
+        recognitionRef.current.abort();
+        recognitionRef.current = null;
       }
       recordingStreamRef.current?.getTracks().forEach(track => track.stop());
       void audioContextRef.current?.close();
@@ -349,26 +386,61 @@ function TextToIslApp() {
     if (!response.success || response.results.length === 0) {
       throw new Error(response.error || 'No translation was returned.');
     }
-    const tokens = response.results.flatMap(result => result.gloss.gloss);
+    const tokens: string[] = [];
     const signs: SignItem[] = [];
     const unresolved: string[] = [];
-    let tokenIndex = 0;
+    const matchedSubstitutions: Array<{ query: string; sign: string }> = [];
     for (const result of response.results) {
+      const sentenceOffset = tokens.length;
+      const sentenceTokens = result.gloss.gloss;
+      tokens.push(...sentenceTokens);
+      let cursor = 0;
+      let letterBuffer = '';
       for (const sign of result.signs) {
+        const queryUpper = (sign.original_query || sign.word).trim().toUpperCase();
+        if (sign.match_type === 'partial' && queryUpper.length === 1 && cursor < sentenceTokens.length) {
+          letterBuffer += queryUpper;
+          const targetIdx = sentenceOffset + cursor;
+          if (sign.found && sign.s3_url) {
+            signs.push({ word: sign.word, url: resolveSignUrl(sign.s3_url), tokenIndex: targetIdx });
+          } else {
+            unresolved.push(queryUpper);
+          }
+          const cleanToken = sentenceTokens[cursor].replace(/[^A-Z0-9]/gi, '').toUpperCase();
+          if (letterBuffer.length >= cleanToken.length) {
+            letterBuffer = '';
+            cursor += 1;
+          }
+          continue;
+        }
+        letterBuffer = '';
+        let matchedIdx = -1;
+        for (let i = cursor; i < sentenceTokens.length; i += 1) {
+          const tokUpper = sentenceTokens[i].trim().toUpperCase();
+          if (tokUpper === queryUpper || tokUpper.split(/\s+/).includes(queryUpper)) {
+            matchedIdx = i;
+            cursor = tokUpper === queryUpper ? i + 1 : i;
+            break;
+          }
+        }
+        const tokenIndex = sentenceOffset + (matchedIdx >= 0 ? matchedIdx : Math.min(cursor, Math.max(0, sentenceTokens.length - 1)));
         if (sign.found && sign.s3_url) {
           signs.push({
             word: sign.word,
             url: resolveSignUrl(sign.s3_url),
             tokenIndex,
           });
+          if (sign.match_type === 'semantic' && sign.word.toUpperCase() !== queryUpper) {
+            matchedSubstitutions.push({ query: queryUpper, sign: sign.word });
+          }
         } else {
           unresolved.push(sign.original_query || sign.word);
         }
-        tokenIndex += 1;
       }
     }
     setGloss(tokens);
     setMissing(unresolved);
+    setSubstitutions(matchedSubstitutions);
     setDetectedLanguage(response.detected_language || selectedLanguage);
     setSuggestions([...new Set(response.results.flatMap(result => result.signs.flatMap(sign => sign.similar_words ?? [])))].slice(0, 6));
     setTranslation(
@@ -411,6 +483,7 @@ function TextToIslApp() {
     setError('');
     setTranslation('');
     setMissing([]);
+    setSubstitutions([]);
     setSuggestions([]);
     setGloss([]);
     setDetectedLanguage('');
@@ -431,12 +504,33 @@ function TextToIslApp() {
           setSuggestions(response.similar_words?.length ? response.similar_words : localMatches);
           throw new Error(`“${input}” is not available in the local sign dictionary.`);
         }
+        if (response.match_type === 'fingerspell' && response.signs?.length) {
+          const spelledSigns: SignItem[] = response.signs
+            .filter(item => item.found && item.s3_url)
+            .map((item, idx) => ({
+              word: item.word,
+              url: resolveSignUrl(item.s3_url!),
+              tokenIndex: idx,
+            }));
+          if (!spelledSigns.length) {
+            throw new Error(`“${input}” is not available in the local sign dictionary.`);
+          }
+          setGloss(spelledSigns.map(item => item.word));
+          setSubstitutions([{ query: input.toUpperCase(), sign: spelledSigns.map(item => item.word).join(' · ') }]);
+          setDetectedLanguage(selectedLanguage === 'auto' ? 'en' : selectedLanguage);
+          await saveHistoryEntry({ text: input, language: selectedLanguage, mode: selectedMode, signCount: spelledSigns.length, found: true });
+          await startQueue(spelledSigns);
+          return;
+        }
         const entry: SignItem = {
           word: response.word,
           url: response.s3_url,
           tokenIndex: 0,
         };
         setGloss([response.word]);
+        if (response.match_type === 'semantic' && response.word.toUpperCase() !== input.toUpperCase()) {
+          setSubstitutions([{ query: input.toUpperCase(), sign: response.word }]);
+        }
         setDetectedLanguage(selectedLanguage === 'auto' ? 'en' : selectedLanguage);
         await saveHistoryEntry({ text: input, language: selectedLanguage, mode: selectedMode, signCount: 1, found: true });
         await startQueue([entry]);
@@ -473,6 +567,7 @@ function TextToIslApp() {
     if (message.type === 'ready') {
       avatarReadyRef.current = true;
       setAvatarReady(true);
+      setAvatarStalled(false);
       setStatus('Avatar ready');
       const pending = pendingQueueRef.current;
       if (pending) {
@@ -480,7 +575,8 @@ function TextToIslApp() {
         void startQueue(pending);
       }
     } else if (message.type === 'playing') {
-      setStatus(`Signing: ${String(message.word ?? currentSign)}`);
+      const activeWord = String(message.word ?? currentSign).trim();
+      setStatus(activeWord ? `Signing: ${activeWord}` : 'Signing…');
     } else if (message.type === 'finished') {
       setCompletionCount(value => value + 1);
       const next = queueIndexRef.current + 1;
@@ -488,6 +584,7 @@ function TextToIslApp() {
       else setStatus('Sequence complete');
     } else if (message.type === 'error') {
       setError(String(message.message ?? 'Avatar playback failed.'));
+      if (!avatarReadyRef.current) setAvatarStalled(true);
       setStatus('Playback error');
     } else if (message.type === 'avatarChanged') {
       setStatus(`Avatar ready: ${String(message.avatar ?? avatar)}`);
@@ -499,12 +596,23 @@ function TextToIslApp() {
     return () => window.removeEventListener('message', handlePlayerMessage);
   }, [handlePlayerMessage]);
 
+  useEffect(() => {
+    if (avatarReady) {
+      setAvatarStalled(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!avatarReadyRef.current) setAvatarStalled(true);
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [avatarReady, avatarLoadKey]);
+
   const transcribeRecording = async (audio: Blob, selectedLanguage = language) => {
     setTranscribing(true);
     setError('');
     setStatus('Transcribing your recording…');
     try {
-      const response = await transcribeAudio(audio);
+      const response = await transcribeAudio(audio, selectedLanguage);
       const transcript = response.text.trim();
       if (!transcript) throw new Error('No speech was detected. Try speaking closer to the microphone.');
       lastTranscriptRef.current = transcript;
@@ -524,18 +632,19 @@ function TextToIslApp() {
     }
   };
 
-  const toggleRecording = async () => {
-    if (recording) {
-      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-      return;
-    }
-    if (transcribing || busy) return;
+  const startMediaRecorder = async (selectedLanguage = language) => {
     setError('');
     try {
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
         throw new Error('Microphone recording is not supported in this browser. You can still type your message.');
       }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       recordingStreamRef.current = stream;
       const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
         .find(type => MediaRecorder.isTypeSupported(type));
@@ -573,7 +682,7 @@ function TextToIslApp() {
           return;
         }
         lastRecordingRef.current = audio;
-        void transcribeRecording(audio, language);
+        void transcribeRecording(audio, selectedLanguage);
       };
       recorder.start(250);
       setRecording(true);
@@ -617,9 +726,94 @@ function TextToIslApp() {
           : caught instanceof Error
             ? caught.message
             : 'Microphone recording could not start.';
+      setRecording(false);
       setError(message);
       setStatus('Microphone unavailable');
     }
+  };
+
+  const toggleRecording = async () => {
+    if (recording) {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+        return;
+      }
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+      return;
+    }
+    if (transcribing || busy) return;
+
+    const selectedLanguage = language;
+    const SpeechCtor = getSpeechRecognitionCtor();
+    // Use fast live Web Speech (en-IN / hi-IN / mr-IN) when a specific language is chosen and supported;
+    // use Groq whisper-large-v3 for 'auto' language detection or unsupported browsers, with automatic fallback.
+    if (SpeechCtor && selectedLanguage !== 'auto') {
+      setError('');
+      try {
+        const recognition = new SpeechCtor();
+        recognitionRef.current = recognition;
+        recognition.lang = SPEECH_LOCALE_MAP[selectedLanguage];
+        recognition.interimResults = true;
+        recognition.continuous = false;
+        recognition.maxAlternatives = 1;
+        let finalTranscript = '';
+        let latestTranscript = '';
+        let fellBack = false;
+
+        recognition.onresult = event => {
+          let combined = '';
+          let finals = '';
+          for (let i = 0; i < event.results.length; i += 1) {
+            const res = event.results[i];
+            const piece = res[0]?.transcript ?? '';
+            combined += piece;
+            if (res.isFinal) finals += piece;
+          }
+          latestTranscript = combined.trim();
+          if (finals.trim()) finalTranscript = finals.trim();
+          if (latestTranscript) setText(latestTranscript);
+        };
+
+        recognition.onerror = event => {
+          const code = event.error || '';
+          if (code === 'network' || code === 'service-not-allowed' || code === 'language-not-supported') {
+            fellBack = true;
+            recognitionRef.current = null;
+            setRecording(false);
+            void startMediaRecorder(selectedLanguage);
+            return;
+          }
+          if (code === 'not-allowed') {
+            setError('Microphone permission was denied. Allow microphone access or type your message.');
+            setStatus('Microphone unavailable');
+          } else if (code === 'no-speech') {
+            setError('No speech was detected. Try speaking closer to the microphone.');
+            setStatus('Speech input needs attention');
+          }
+        };
+
+        recognition.onend = () => {
+          recognitionRef.current = null;
+          setRecording(false);
+          if (fellBack) return;
+          const spoken = (finalTranscript || latestTranscript).trim();
+          if (spoken) {
+            lastTranscriptRef.current = spoken;
+            setText(spoken);
+            void submit(spoken, selectedLanguage);
+          }
+        };
+
+        recognition.start();
+        setRecording(true);
+        setStatus(`Listening (${selectedLanguage.toUpperCase()})… Speak now.`);
+        return;
+      } catch {
+        recognitionRef.current = null;
+      }
+    }
+
+    await startMediaRecorder(selectedLanguage);
   };
 
   const changeAvatar = async (value: string) => {
@@ -638,6 +832,7 @@ function TextToIslApp() {
   const retryAvatar = () => {
     avatarReadyRef.current = false;
     setAvatarReady(false);
+    setAvatarStalled(false);
     setAvatarLoadKey(value => value + 1);
     setError('');
     setStatus('Reloading avatar…');
@@ -806,7 +1001,7 @@ function TextToIslApp() {
               title="SignVision signing avatar"
               allow="autoplay"
             />
-            {!avatarReady && <button type="button" className="avatar-retry" onClick={retryAvatar}>Retry avatar connection</button>}
+            {!avatarReady && avatarStalled && <button type="button" className="avatar-retry" onClick={retryAvatar}>Retry avatar connection</button>}
             <div className="stage-footer">
               <span className={`status-pill stage-status ${error ? 'status-error' : ''}`} role="status" aria-live="polite">
                 <i aria-hidden="true" />{status}
@@ -835,6 +1030,11 @@ function TextToIslApp() {
                 })}
               </div>
               {missing.length > 0 && <p className="missing-note">No local sign file for: {missing.join(', ')}</p>}
+              {substitutions.length > 0 && (
+                <p className="translation-note">
+                  Similar sign used: {substitutions.map(item => `${item.query} → ${item.sign}`).join(', ')}
+                </p>
+              )}
             </section>
           )}
           {queue.length > 0 && (

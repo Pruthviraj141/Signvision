@@ -1,0 +1,18 @@
+<!-- filename: test.sigml -->
+<sigml>
+  <hamgestural_sign gloss="TEST">
+    
+    <sign_manual both_hands="true" lr_symm="true">
+      <handconfig handshape="finger2" thumbpos="across"/>
+      <handconfig extfidir="u" palmor="o"/>
+      <location_bodyarm contact="close" location="shoulders"/>
+      <rpt_motion repetition="from_start">
+        <tgt_motion>
+          <changestore/>
+          <handconfig handshape="finger2" mainbend="hooked"/>
+          <directedmotion direction="d" size="small"/>
+        </tgt_motion>
+      </rpt_motion>
+    </sign_manual>
+  </hamgestural_sign>
+</sigml>

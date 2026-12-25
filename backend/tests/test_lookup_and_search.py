@@ -155,3 +155,45 @@ def test_fingerspelling_multiword_and_digits():
     assert all(s.found and s.s3_url is not None for s in spelled)
 
 
+def test_cosine_semantic_fallback_finds_similar_playable_signs():
+    # HELP is now an exact sign in the dictionary
+    help_res = word_lookup_service.lookup("HELP", use_semantic_fallback=True)
+    assert help_res.found is True
+    assert help_res.word == "HELP"
+    assert help_res.match_type == "exact"
+
+    assist_res = word_lookup_service.lookup("ASSIST", use_semantic_fallback=True)
+    assert assist_res.found is True
+    assert assist_res.word == "HELP - ME"
+    assert assist_res.match_type == "semantic"
+    assert assist_res.s3_url is not None
+
+    thank_res = word_lookup_service.lookup("THANK", use_semantic_fallback=True)
+    assert thank_res.found is True
+    assert thank_res.word == "THANK YOU"
+    assert thank_res.match_type == "semantic"
+
+    hospital_res = word_lookup_service.lookup("HOSPITAL", use_semantic_fallback=True)
+    assert hospital_res.found is True
+    assert hospital_res.word == "CLINIC"
+    assert hospital_res.match_type == "semantic"
+
+    # Unrelated words remain ungrounded even with cosine fallback enabled
+    unknown_res = word_lookup_service.lookup("CARPET", use_semantic_fallback=True)
+    assert unknown_res.found is False
+
+
+def test_lookup_endpoint_fingerspells_unknown_acronym():
+    from fastapi.testclient import TestClient
+    from backend.app.main import app
+
+    res = TestClient(app).get("/lookup/vit")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["found"] is True
+    assert data["match_type"] == "fingerspell"
+    assert [s["word"] for s in data["signs"]] == ["V", "I", "T"]
+    assert all(s["s3_url"].startswith("/signs/") for s in data["signs"])
+
+
+
