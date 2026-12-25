@@ -3,11 +3,10 @@ import json
 import asyncio
 import hashlib
 import logging
-from typing import Optional, Dict, Any, Tuple
-from contextlib import asynccontextmanager
-
 import redis
 from ..core.config import settings
+from typing import Optional, Dict, Any, Tuple
+from contextlib import asynccontextmanager
 
 logger = logging.getLogger("translation_cache")
 
@@ -69,8 +68,8 @@ class TranslationCacheService:
             self._pool = redis.ConnectionPool.from_url(
                 self.redis_url,
                 max_connections=20,
-                socket_connect_timeout=0.5,
-                socket_timeout=0.5,
+                socket_connect_timeout=0.1,
+                socket_timeout=0.1,
                 decode_responses=True,
             )
             self._client = redis.Redis(connection_pool=self._pool)
@@ -90,9 +89,7 @@ class TranslationCacheService:
     def generate_cache_key(
         self,
         text: str,
-        use_semantic_fallback: bool = True,
         language: str = "en",
-        model: Optional[str] = None,
     ) -> str:
         """
         Generate a deterministic, collision-resistant cache key.
@@ -100,17 +97,38 @@ class TranslationCacheService:
         """
         norm_text = re.sub(r"\s+", " ", (text or "").strip()).lower()
         norm_lang = (language or "en").strip().lower()
-        active_model = model or settings.GROQ_MODEL
-
         raw_payload = (
             f"v={self.version}|"
-            f"m={active_model}|"
-            f"fb={int(use_semantic_fallback)}|"
             f"lang={norm_lang}|"
             f"text={norm_text}"
         )
         digest = hashlib.sha256(raw_payload.encode("utf-8")).hexdigest()
         return f"signvision:trans:{self.version}:{digest}"
+
+    def check_rate_limit(self, client_ip: str, limit: int, window_seconds: int) -> Optional[bool]:
+        """Return None when Redis is unavailable so the caller can use a local fallback."""
+        if not self.enabled:
+            return None
+
+        if not self._client:
+            self.connect()
+        if not self._client:
+            return None
+
+        ip_digest = hashlib.sha256(client_ip.encode("utf-8")).hexdigest()
+        key = f"signvision:rate:{ip_digest}"
+        script = (
+            "local count = redis.call('INCR', KEYS[1]); "
+            "if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; "
+            "return count"
+        )
+        try:
+            count = self._client.eval(script, 1, key, window_seconds)
+            self._on_success()
+            return int(count) <= limit
+        except (redis.ConnectionError, redis.TimeoutError, redis.RedisError) as err:
+            self._handle_error(err)
+            return None
 
     def get(self, key: str) -> Tuple[Optional[Dict[str, Any]], str]:
         """

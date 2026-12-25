@@ -48,6 +48,14 @@ def _upload(client: TestClient, content: bytes, filename: str = "test.wav"):
 
 # ─── Tests ────────────────────────────────────────────────────────────────────
 
+def test_transcribe_endpoint_returns_gone():
+    from backend.app.main import app
+
+    response = TestClient(app).post("/transcribe")
+    assert response.status_code == 410
+
+
+@pytest.mark.skip(reason="Server-side transcription is intentionally disabled for deployment v1.")
 class TestTranscribeEndpoint:
 
     def _make_client(self):

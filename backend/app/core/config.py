@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     GROQ_API_KEY_FALLBACK_3: str = ""
     GROQ_API_KEYS: str = ""
     GROQ_MODEL: str = "openai/gpt-oss-20b"
+    ENABLE_GROQ_SIGN_REPAIR: bool = False
 
     def get_groq_api_keys(self) -> list[str]:
         """Collect and deduplicate all configured primary and fallback Groq API keys."""

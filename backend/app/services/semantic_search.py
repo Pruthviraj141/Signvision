@@ -65,41 +65,7 @@ class SemanticSearchService:
         if self._initialized:
             return
 
-        try:
-            from sentence_transformers import SentenceTransformer
-            import chromadb
-
-            logger.info(f"Loading embedding model: {settings.EMBEDDING_MODEL}")
-            self._model = SentenceTransformer(settings.EMBEDDING_MODEL)
-
-            chroma_path = Path(settings.CHROMA_DB_PATH)
-            if not chroma_path.exists():
-                logger.warning(
-                    f"ChromaDB path does not exist: {chroma_path}. Using Dice fallback search until index is built."
-                )
-                self._initialized = True
-                return
-
-            logger.info(f"Connecting to ChromaDB at: {chroma_path}")
-            client = chromadb.PersistentClient(path=str(chroma_path))
-
-            try:
-                self._collection = client.get_collection(settings.CHROMA_COLLECTION)
-                count = self._collection.count()
-                if count == 0:
-                    logger.warning(f"ChromaDB collection '{settings.CHROMA_COLLECTION}' is empty. Using Dice fallback.")
-                else:
-                    logger.info(
-                        f"Loaded collection '{settings.CHROMA_COLLECTION}' with {count} items"
-                    )
-            except Exception as e:
-                logger.warning(f"Collection not found: {e}. Using Dice fallback search.")
-
-        except ImportError as e:
-            logger.warning(f"Semantic search packages not installed: {e}. Operating in lightweight Dice fallback mode.")
-        except Exception as e:
-            logger.warning(f"Semantic search initialization failed: {e}. Operating in lightweight Dice fallback mode.")
-
+        self._get_fallback_words()
         self._initialized = True
 
     def _dice_search(

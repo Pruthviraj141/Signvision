@@ -1,0 +1,13 @@
+-r requirements.txt
+
+# Optional features disabled in the one-EC2 web deployment
+chromadb==1.0.7
+sentence-transformers==4.1.0
+google-genai==1.20.0
+SpeechRecognition==3.14.2
+pydub==0.25.1
+python-multipart==0.0.20
+
+# Backend test tools
+pytest==8.3.5
+httpx==0.28.1

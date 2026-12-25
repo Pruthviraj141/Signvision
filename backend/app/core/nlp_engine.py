@@ -1,6 +1,7 @@
 import re
 import json
 import logging
+from threading import Event
 from typing import List, Dict, Any, Optional, Set, Union
 from pydantic import BaseModel, Field
 
@@ -38,7 +39,7 @@ try:
     nlp = spacy.load("en_core_web_sm")
     logger.info("spaCy English model 'en_core_web_sm' loaded successfully.")
 except Exception as e:
-    logger.warning(
+    logger.debug(
         f"spaCy English model 'en_core_web_sm' could not be loaded: {e}. "
         "Falling back to lightweight tokenizer/tagger."
     )
@@ -92,7 +93,7 @@ class GroqKeyManager:
         prev_idx = self.current_index
         self.current_index = (self.current_index + 1) % len(self.keys)
         next_key = self.get_active_key()
-        logger.warning(
+        logger.debug(
             f"Groq API key failover: switching from {_mask_key(failed_key)} (key #{prev_idx + 1}) "
             f"to {_mask_key(next_key)} (key #{self.current_index + 1} of {len(self.keys)})"
         )
@@ -103,7 +104,8 @@ groq_key_manager = GroqKeyManager()
 
 llm_client = Groq(
     api_key=groq_key_manager.get_active_key() or settings.GROQ_API_KEY,
-    timeout=10.0,
+    timeout=4.0,
+    max_retries=0,
 )
 
 AUXILIARY_VERBS = {
@@ -301,7 +303,6 @@ def preprocess_text(text: str) -> List[str]:
         if sentence:
             sentences.append(sentence)
 
-    logger.info(f"Preprocessed into {len(sentences)} sentence(s): {sentences}")
     return sentences
 
 
@@ -333,14 +334,14 @@ def analyze_text(sentence: str) -> Dict[str, List[str]]:
             doc = nlp(sentence)
             tokens = [token.text for token in doc]
             pos_tags = [token.pos_ for token in doc]
-            logger.info(f"Linguistic analysis - tokens: {tokens}, POS: {pos_tags}")
+            logger.debug("spaCy linguistic analysis completed")
             return {"tokens": tokens, "pos": pos_tags}
         except Exception as e:
-            logger.warning(f"spaCy analysis failed: {e}, falling back to lightweight tokenizer")
+            logger.debug("spaCy analysis failed (%s); using lightweight tokenizer", type(e).__name__)
 
     tokens = re.findall(r"\w+|[^\w\s]", sentence)
     pos_tags = [_tag_token_pos(t) for t in tokens]
-    logger.info(f"Linguistic analysis (lightweight) - tokens: {tokens}, POS: {pos_tags}")
+    logger.debug("Lightweight linguistic analysis completed")
     return {"tokens": tokens, "pos": pos_tags}
 
 
@@ -386,21 +387,16 @@ Return ONLY valid JSON matching this schema:
 }}"""
 
 
-_LLM_EXTRACTION_CACHE: Dict[str, Dict[str, Any]] = {}
-_MAX_LLM_CACHE_SIZE: int = 1000
-
-
-def clear_nlp_cache() -> None:
-    _LLM_EXTRACTION_CACHE.clear()
-    _PROCESS_TEXT_CACHE.clear()
-
-
 import contextvars
 
 _DEFAULT_GROQ_TOKENS = {"input": 0, "output": 0, "overall": 0}
 request_groq_tokens: contextvars.ContextVar[Dict[str, int]] = contextvars.ContextVar(
     "request_groq_tokens", default=_DEFAULT_GROQ_TOKENS
 )
+
+
+def clear_nlp_cache() -> None:
+    """Compatibility helper; final response caching is handled by Redis."""
 
 
 def reset_request_groq_tokens() -> Dict[str, int]:
@@ -419,14 +415,16 @@ def record_groq_tokens(
     prompt: Optional[int], completion: Optional[int], total: Optional[int]
 ) -> None:
     """Add tokens from a Groq API completion to the current request."""
-    curr = dict(request_groq_tokens.get())
+    curr = request_groq_tokens.get()
+    if curr is _DEFAULT_GROQ_TOKENS:
+        curr = dict(curr)
+        request_groq_tokens.set(curr)
     p = prompt or 0
     c = completion or 0
     t = total or (p + c)
     curr["input"] += p
     curr["output"] += c
     curr["overall"] += t
-    request_groq_tokens.set(curr)
 
 
 def call_llm(prompt: str, max_tokens: int = 256) -> Dict[str, Any]:
@@ -435,8 +433,7 @@ def call_llm(prompt: str, max_tokens: int = 256) -> Dict[str, Any]:
     from groq import APIConnectionError, AuthenticationError, RateLimitError
 
     available_keys = groq_key_manager.keys or [settings.GROQ_API_KEY]
-    # Each key gets at least 1 attempt, with a minimum of 2 attempts total
-    max_network_attempts = max(2, len(available_keys))
+    max_network_attempts = 2
     last_error: Optional[Exception] = None
     json_mode_failed = False
 
@@ -446,10 +443,8 @@ def call_llm(prompt: str, max_tokens: int = 256) -> Dict[str, Any]:
             llm_client.api_key = active_key
 
         current_key_display = _mask_key(active_key)
-        logger.info(f"LLM call attempt {attempt}/{max_network_attempts} (key: {current_key_display})")
+        logger.debug("Groq call attempt %d/%d", attempt, max_network_attempts)
         start_time = time.perf_counter()
-
-        attempt_tokens = max_tokens if attempt == 1 else max(max_tokens, 1024)
 
         try:
             kwargs: Dict[str, Any] = {
@@ -463,7 +458,7 @@ def call_llm(prompt: str, max_tokens: int = 256) -> Dict[str, Any]:
                 ],
                 "temperature": 0.1,
                 "top_p": 0.95,
-                "max_tokens": attempt_tokens,
+                "max_tokens": max_tokens,
                 "stream": False,
             }
             # Attempt structured JSON mode if supported by model/client and not previously failed
@@ -483,7 +478,7 @@ def call_llm(prompt: str, max_tokens: int = 256) -> Dict[str, Any]:
 
             record_groq_tokens(prompt_tokens, completion_tokens, total_tokens)
 
-            logger.info(
+            logger.debug(
                 f"Groq LLM call succeeded - model: {settings.GROQ_MODEL}, "
                 f"key: {current_key_display}, attempt: {attempt}, latency: {latency_ms}ms, "
                 f"tokens: [prompt={prompt_tokens}, completion={completion_tokens}, total={total_tokens}]"
@@ -511,13 +506,15 @@ def call_llm(prompt: str, max_tokens: int = 256) -> Dict[str, Any]:
                     diagnostic = "SSL/TLS handshake failure"
                 else:
                     diagnostic = "network connection failure"
-                logger.error("Groq API connection diagnostic: %s (%s)", diagnostic, cause_text)
+                logger.debug("Groq API connection diagnostic: %s", diagnostic)
             if "json_validate_failed" in str(e):
                 json_mode_failed = True
 
-            logger.warning(
-                f"Groq LLM call failed on attempt {attempt}/{max_network_attempts} "
-                f"with key {current_key_display} ({latency_ms}ms): {type(e).__name__}: {e}"
+            logger.debug(
+                "Groq LLM call failed on attempt %d/%d (%s)",
+                attempt,
+                max_network_attempts,
+                type(e).__name__,
             )
 
             # Failover to next key if auth failed, rate limit hit, or multiple keys configured
@@ -527,10 +524,8 @@ def call_llm(prompt: str, max_tokens: int = 256) -> Dict[str, Any]:
                     llm_client.api_key = next_key
 
             if attempt == max_network_attempts:
-                raise ValueError(
-                    f"LLM call failed after {max_network_attempts} attempts across {len(available_keys)} keys: {last_error}"
-                )
-            time.sleep(0.5)
+                raise ValueError(f"LLM call failed after {max_network_attempts} attempts: {type(last_error).__name__}")
+            time.sleep(0.1)
 
     raise ValueError(f"LLM call failed: {last_error}")
 
@@ -805,14 +800,14 @@ def extract_local_frame(doc: Any, sentence: str) -> Optional[SemanticFrame]:
         if token.pos_ == "SCONJ" or token.lower_ in {
             "although", "whereas", "wherever", "despite", "while", "since", "because"
         }:
-            logger.info("Local extraction deferred to Groq: complex subordinate clause detected")
+            logger.debug("Local extraction deferred: complex subordinate clause")
             return None
 
     # Check for multiple conjoined verb clauses outside the condition
     main_doc_tokens = [t for t in doc if t not in cond_tokens]
     conj_verbs = [t for t in main_doc_tokens if t.dep_ == "conj" and t.pos_ in ("VERB", "AUX")]
     if len(conj_verbs) > 1:
-        logger.info("Local extraction deferred to Groq: multiple conjoined verb clauses detected")
+        logger.debug("Local extraction deferred: multiple conjoined verb clauses")
         return None
 
     clean_sentence = sentence.strip().lower()
@@ -997,11 +992,6 @@ def extract_local_frame(doc: Any, sentence: str) -> Optional[SemanticFrame]:
 
 
 def detect_phrases_llm(sentence: str, analysis: Dict[str, List[str]]) -> Dict[str, Any]:
-    norm_key = re.sub(r"\s+", " ", sentence.strip().lower())
-    if norm_key in _LLM_EXTRACTION_CACHE:
-        logger.info(f"LLM extraction cache hit for: {norm_key!r}")
-        return dict(_LLM_EXTRACTION_CACHE[norm_key])
-
     prompt = _build_llm_prompt(sentence, analysis["tokens"], analysis["pos"])
     parsed = call_llm(prompt)
 
@@ -1064,11 +1054,7 @@ def detect_phrases_llm(sentence: str, analysis: Dict[str, List[str]]) -> Dict[st
     )
     result = frame.to_dict()
 
-    logger.info(f"LLM semantic extraction: {result}")
-
-    if len(_LLM_EXTRACTION_CACHE) >= _MAX_LLM_CACHE_SIZE:
-        _LLM_EXTRACTION_CACHE.pop(next(iter(_LLM_EXTRACTION_CACHE)))
-    _LLM_EXTRACTION_CACHE[norm_key] = result
+    logger.debug("Groq semantic extraction completed")
 
     return result
 
@@ -1268,7 +1254,7 @@ def apply_isl_rules(parsed_data: Union[SemanticFrame, Dict[str, Any]], tokens: L
         "raw_gloss_tokens": parsed_data.get("raw_gloss_tokens"),
     }
 
-    logger.info(f"ISL rule transformation: {result}")
+    logger.debug("ISL rule transformation completed")
     return result
 
 
@@ -1306,7 +1292,7 @@ def build_gloss_output(transformed: Dict[str, Any]) -> Dict[str, Any]:
             "question": is_question,
             "gloss": cleaned_gloss,
         }
-        logger.info(f"Gloss output (from raw_gloss_tokens): {output}")
+        logger.debug("Gloss output assembled from provided tokens")
         return output
 
     gloss_tokens = []
@@ -1372,7 +1358,7 @@ def build_gloss_output(transformed: Dict[str, Any]) -> Dict[str, Any]:
         "gloss": final_gloss,
     }
 
-    logger.info(f"Gloss output: {output}")
+    logger.debug("Gloss output assembled")
     return output
 
 
@@ -1581,34 +1567,20 @@ def _fallback_extraction(sentence: str, analysis: Dict) -> Dict[str, Any]:
     }
 
 
-_PROCESS_TEXT_CACHE: Dict[str, List[Dict[str, Any]]] = {}
-_MAX_PROCESS_TEXT_CACHE_SIZE: int = 1000
-
-
 def process_text(
     text: str,
     pre_extracted_frame: Optional[Dict[str, Any]] = None,
+    degraded_fallback: Optional[Event] = None,
 ) -> List[Dict[str, Any]]:
-    norm_text = re.sub(r"\s+", " ", text.strip().lower())
-    if pre_extracted_frame is None and norm_text in _PROCESS_TEXT_CACHE:
-        logger.info(f'Process_text cache hit for: "{text}"')
-        return [dict(item) for item in _PROCESS_TEXT_CACHE[norm_text]]
-
-    logger.info(f'Processing input: "{text}"')
-
     sentences = preprocess_text(text)
     if not sentences:
-        logger.warning("No sentences found after preprocessing")
         return []
 
     all_results = []
 
     for sentence in sentences:
-        logger.info(f'Processing sentence: "{sentence}"')
-
         fixed_result = _check_fixed_expression(sentence)
         if fixed_result:
-            logger.info(f"Fixed expression matched: {fixed_result['gloss']}")
             fixed_result["named_entities"] = []
             all_results.append(fixed_result)
             continue
@@ -1621,7 +1593,7 @@ def process_text(
                 pos_tags = [t.pos_ for t in doc]
                 analysis = {"tokens": tokens, "pos": pos_tags}
             except Exception as e:
-                logger.warning(f"spaCy parsing failed: {e}")
+                logger.debug("spaCy parsing failed (%s)", type(e).__name__)
                 analysis = analyze_text(sentence)
                 tokens = analysis["tokens"]
         else:
@@ -1632,12 +1604,11 @@ def process_text(
 
         if pre_extracted_frame is not None:
             # Route C: Pre-extracted semantic frame from combined Indic Groq call
-            logger.info(f'Routing: Route C (Indic combined extraction) for "{sentence}"')
             try:
                 validated_frame = SemanticFrame(**pre_extracted_frame)
                 frame_data = validated_frame.to_dict()
             except Exception as e:
-                logger.warning(f"Failed to validate pre_extracted_frame: {e}, using local extraction")
+                logger.debug("Failed to validate extracted semantic frame (%s)", type(e).__name__)
                 local_frame = extract_local_frame(doc, sentence) if doc is not None else None
                 if local_frame is not None:
                     frame_data = local_frame.to_dict()
@@ -1647,15 +1618,15 @@ def process_text(
             # Try Route A: Deterministic local spaCy rule extraction (0 Groq calls)
             local_frame = extract_local_frame(doc, sentence) if doc is not None else None
             if local_frame is not None:
-                logger.info(f'Routing: Route A (Local spaCy rule, 0 Groq calls) for "{sentence}"')
                 frame_data = local_frame.to_dict()
             else:
                 # Route B: Complex or ambiguous English construction -> Groq fallback (1 Groq call)
-                logger.info(f'Routing: Route B (Groq semantic extraction fallback) for "{sentence}"')
                 try:
                     frame_data = detect_phrases_llm(sentence, analysis)
                 except Exception as e:
-                    logger.error(f"LLM extraction failed: {e}. Using Route D local fallback.")
+                    if degraded_fallback is not None:
+                        degraded_fallback.set()
+                    logger.debug("Groq extraction failed; using local extraction (%s)", type(e).__name__)
                     frame_data = _fallback_extraction(sentence, analysis)
 
         transformed = apply_isl_rules(frame_data, tokens)
@@ -1682,14 +1653,6 @@ def process_text(
 
         gloss_output["named_entities"] = list(named_entities)
 
-        logger.info(f"Final gloss: {gloss_output['gloss']}")
         all_results.append(gloss_output)
-
-    logger.info(f"Processing complete: {len(all_results)} result(s)")
-
-    if all_results and pre_extracted_frame is None:
-        if len(_PROCESS_TEXT_CACHE) >= _MAX_PROCESS_TEXT_CACHE_SIZE:
-            _PROCESS_TEXT_CACHE.pop(next(iter(_PROCESS_TEXT_CACHE)))
-        _PROCESS_TEXT_CACHE[norm_text] = all_results
 
     return all_results

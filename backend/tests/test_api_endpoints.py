@@ -6,10 +6,17 @@ client = TestClient(app)
 
 
 def test_health_endpoint():
+    from backend.app import main
+
     response = client.get("/health")
+    if main.nlp is None:
+        assert response.status_code == 503
+        assert "spaCy" in response.json()["detail"]
+        return
+
     assert response.status_code == 200
     data = response.json()
-    assert data.get("status") in ("healthy", "degraded")
+    assert data.get("status") == "healthy"
     assert "word_count" in data
 
 
@@ -37,11 +44,29 @@ def test_search_endpoint():
     assert "results" in data
 
 
+def test_search_uses_client_limit_parameter():
+    response = client.get("/search?query=hello&limit=2")
+    assert response.status_code == 200
+    assert len(response.json()["results"]) <= 2
+
+
+def test_process_rejects_text_over_500_characters():
+    response = client.post("/process", json={"text": "a" * 501})
+    assert response.status_code == 422
+
+
+def test_lookup_uses_local_sign_path():
+    response = client.get("/lookup/HELLO")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["found"] is True
+    assert data["s3_url"] == "/signs/hello.sigml"
+
+
 def test_transcribe_endpoint_exists():
-    # /transcribe is restored. Posting without a file returns 422 (missing required field).
-    # 404 would mean the route is not mounted at all.
+    # The endpoint explicitly reports that server-side transcription is disabled.
     response = client.post("/transcribe")
-    assert response.status_code != 404
+    assert response.status_code == 410
 
 
 def test_process_text_fixed_expression():
