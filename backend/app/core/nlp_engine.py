@@ -283,8 +283,10 @@ def preprocess_text(text: str) -> List[str]:
             normalized,
         )
 
-    # Clean any speech recognition duplicate words or repeated phrase loops
-    normalized = _clean_duplicate_tokens(normalized)
+    # Keep line breaks as sentence boundaries while cleaning each line.
+    normalized = "\n".join(
+        _clean_duplicate_tokens(line) for line in normalized.splitlines()
+    )
 
     # Split on sentence boundaries (. ! ? ; or newline) while preserving question marks
     raw_sentences = re.findall(r'[^.!?;\n]+(?:[?]|[.!\n;]|$)', normalized)
@@ -461,6 +463,8 @@ def call_llm(prompt: str, max_tokens: int = 256) -> Dict[str, Any]:
                 "max_tokens": max_tokens,
                 "stream": False,
             }
+            if settings.GROQ_MODEL.lower().startswith("openai/gpt-oss"):
+                kwargs["reasoning_effort"] = "low"
             # Attempt structured JSON mode if supported by model/client and not previously failed
             if not json_mode_failed and "json" in prompt.lower():
                 try:
@@ -486,9 +490,7 @@ def call_llm(prompt: str, max_tokens: int = 256) -> Dict[str, Any]:
 
             response_text = completion.choices[0].message.content or ""
             if not response_text.strip():
-                reasoning = getattr(completion.choices[0].message, "reasoning", None)
-                if reasoning:
-                    response_text = reasoning
+                raise ValueError("Groq returned no final response content")
             return _parse_llm_json(response_text)
 
         except Exception as e:
@@ -1252,6 +1254,7 @@ def apply_isl_rules(parsed_data: Union[SemanticFrame, Dict[str, Any]], tokens: L
         "is_state_sentence": is_state_sentence,
         "condition_gloss": condition_gloss,
         "raw_gloss_tokens": parsed_data.get("raw_gloss_tokens"),
+        "raw_gloss_token_lemmas": parsed_data.get("raw_gloss_token_lemmas", {}),
     }
 
     logger.debug("ISL rule transformation completed")
@@ -1276,13 +1279,31 @@ def build_gloss_output(transformed: Dict[str, Any]) -> Dict[str, Any]:
     obj_str = " ".join([str(o).upper() for o in obj]) if isinstance(obj, list) else (obj.upper() if obj else None)
 
     if raw_gloss and isinstance(raw_gloss, list) and len(raw_gloss) > 0:
-        cleaned_gloss = [
-            str(t).upper().strip()
-            for t in raw_gloss
-            if str(t).strip()
-            and str(t).strip().lower() not in ISL_FILLER_WORDS
-            and str(t).strip().upper() != "IF"
-        ]
+        token_lemmas = transformed.get("raw_gloss_token_lemmas", {})
+        cleaned_gloss = []
+        for raw_token in raw_gloss:
+            raw_token_text = str(raw_token).strip()
+            if raw_token_text.lower() in FIXED_EXPRESSION_MAP:
+                cleaned_gloss.append(raw_token_text.upper())
+                continue
+            for token in re.findall(r"\w+", str(raw_token), flags=re.UNICODE):
+                surface = token.upper()
+                if (
+                    surface.lower() in ARTICLES
+                    or surface.lower() in AUXILIARY_VERBS
+                    or surface.lower() in ISL_FILLER_WORDS
+                    or surface == "IF"
+                ):
+                    continue
+                lemma = token_lemmas.get(surface, surface).upper()
+                if (
+                    lemma.lower() in ARTICLES
+                    or lemma.lower() in AUXILIARY_VERBS
+                    or lemma.lower() in ISL_FILLER_WORDS
+                    or lemma == "IF"
+                ):
+                    continue
+                cleaned_gloss.append(lemma)
         output = {
             "subject": subject.upper() if subject else None,
             "object": obj_str,
@@ -1628,6 +1649,20 @@ def process_text(
                         degraded_fallback.set()
                     logger.debug("Groq extraction failed; using local extraction (%s)", type(e).__name__)
                     frame_data = _fallback_extraction(sentence, analysis)
+
+        if (
+            doc is not None
+            and (
+                pre_extracted_frame is not None
+                or frame_data.get("extraction_source") == "groq"
+            )
+            and frame_data.get("raw_gloss_tokens")
+        ):
+            frame_data["raw_gloss_token_lemmas"] = {
+                token.text.upper(): token.lemma_.upper()
+                for token in doc
+                if token.is_alpha
+            }
 
         transformed = apply_isl_rules(frame_data, tokens)
         gloss_output = build_gloss_output(transformed)

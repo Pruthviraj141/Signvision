@@ -41,6 +41,19 @@ PROCESS_RATE_LIMIT = 10
 PROCESS_RATE_WINDOW_SECONDS = 60
 _local_rate_limits: OrderedDict[str, tuple[float, int]] = OrderedDict()
 
+
+def _cors_allowed_origins(domain: Optional[str] = None) -> List[str]:
+    configured_domain = (domain if domain is not None else os.getenv("DOMAIN", "")).strip()
+    origins = [
+        "https://localhost",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+    if configured_domain and configured_domain != ":80":
+        origins.insert(0, f"https://{configured_domain}")
+    return origins
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing SignVision backend services...")
@@ -63,7 +76,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_allowed_origins(),
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
