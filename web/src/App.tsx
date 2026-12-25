@@ -1,16 +1,16 @@
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lookupWordApi, processSentence, resolveSignUrl, type ProcessResponse } from './lib/api';
 import { autocomplete, getWordCount } from './lib/dictionary';
 import { readPreference, writePreference } from './lib/storage';
 import { startSpeechRecognition, type SpeechSession } from './lib/speech';
-import VideoToEnglish from './features/video/VideoToEnglish';
 import './App.css';
+
+const VideoToEnglishPage = lazy(() => import('./features/video/VideoToEnglish'));
 
 type Language = 'en' | 'hi' | 'mr';
 type Mode = 'sentence' | 'word';
-type FeatureMode = 'text' | 'video';
 type Theme = 'dark' | 'light';
 type Avatar = 'luna' | 'marc' | 'anna' | 'francoise' | 'siggi';
 type SignItem = { word: string; url: string; tokenIndex: number };
@@ -52,10 +52,20 @@ function readMessage(data: unknown): Record<string, unknown> | null {
 }
 
 export default function App() {
+  if (window.location.pathname.replace(/\/+$/, '') === '/video-to-english') {
+    return (
+      <Suspense fallback={<main className="app theme-dark video-route-loading">Loading video recognition…</main>}>
+        <VideoToEnglishPage />
+      </Suspense>
+    );
+  }
+  return <TextToIslApp />;
+}
+
+function TextToIslApp() {
   const [text, setText] = useState('');
   const [language, setLanguage] = useState<Language>('en');
   const [mode, setMode] = useState<Mode>('sentence');
-  const [featureMode, setFeatureMode] = useState<FeatureMode>('text');
   const [theme, setTheme] = useState<Theme>('dark');
   const [avatar, setAvatar] = useState<Avatar>('luna');
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -521,19 +531,10 @@ export default function App() {
         </div>
 
         <aside className="composer-column">
-          <nav className="feature-tabs" role="tablist" aria-label="Translation feature">
-            <button type="button" role="tab" aria-selected={featureMode === 'text'} className={featureMode === 'text' ? 'selected' : ''} onClick={() => setFeatureMode('text')}>Text to ISL</button>
-            <button type="button" role="tab" aria-selected={featureMode === 'video'} className={featureMode === 'video' ? 'selected' : ''} onClick={() => setFeatureMode('video')}>Video to English</button>
+          <nav className="feature-tabs" aria-label="Translation feature">
+            <a className="selected" aria-current="page" href="/">Text to ISL</a>
+            <a href="/video-to-english">Video to English</a>
           </nav>
-          {featureMode === 'video' ? (
-            <section className="composer-card video-card">
-              <div className="composer-heading">
-                <div><p className="eyebrow">ON-DEVICE RECOGNITION</p><h2>Translate signs to English.</h2></div>
-              </div>
-              <VideoToEnglish />
-            </section>
-          ) : (
-            <>
           <section className="composer-card">
             <div className="composer-heading">
               <div><p className="eyebrow">TRANSLATE TO ISL</p><h2>What would you like to say?</h2></div>
@@ -586,8 +587,6 @@ export default function App() {
             <span className="info-icon" aria-hidden="true">i</span>
             <p>SignVision converts text into ISL gloss and plays available signs. Some words may not have a local animation yet.</p>
           </div>
-            </>
-          )}
         </aside>
       </section>
 
