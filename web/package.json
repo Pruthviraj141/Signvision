@@ -19,7 +19,6 @@
     "@capacitor/app": "9.0.3",
     "@capacitor/core": "9.2.1",
     "@capacitor/preferences": "9.0.3",
-    "@capgo/capacitor-speech-recognition": "9.0.1",
     "@mediapipe/tasks-vision": "1.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

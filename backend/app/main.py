@@ -3,6 +3,7 @@ import re
 import copy
 import logging
 import time
+import unicodedata
 from collections import OrderedDict
 from threading import Event
 from typing import List, Dict, Any, Optional
@@ -11,13 +12,15 @@ from urllib.parse import quote, unquote, urlparse
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Response, Request, Query
+from fastapi import FastAPI, HTTPException, Response, Request, Query, UploadFile, File
+from groq import APIConnectionError, APIStatusError
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .core.config import settings
 from .core.nlp_engine import (
+    llm_client,
     process_text,
     suggest_sign_supported_gloss,
     reset_request_groq_tokens,
@@ -39,7 +42,11 @@ LOCAL_SIGML_DIR = Path(
 ).resolve()
 PROCESS_RATE_LIMIT = 10
 PROCESS_RATE_WINDOW_SECONDS = 60
+TRANSCRIBE_RATE_LIMIT = 4
+TRANSCRIBE_RATE_WINDOW_SECONDS = 60
+MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024
 _local_rate_limits: OrderedDict[str, tuple[float, int]] = OrderedDict()
+_transcribe_rate_limits: OrderedDict[str, tuple[float, int]] = OrderedDict()
 
 
 def _cors_allowed_origins(domain: Optional[str] = None) -> List[str]:
@@ -240,6 +247,48 @@ def _allow_local_request(client_ip: str) -> bool:
     return count <= PROCESS_RATE_LIMIT
 
 
+def _allow_transcribe_request(client_ip: str) -> bool:
+    now = time.monotonic()
+    started_at, count = _transcribe_rate_limits.get(client_ip, (now, 0))
+    if now - started_at >= TRANSCRIBE_RATE_WINDOW_SECONDS:
+        started_at, count = now, 0
+
+    count += 1
+    _transcribe_rate_limits[client_ip] = (started_at, count)
+    _transcribe_rate_limits.move_to_end(client_ip)
+    while len(_transcribe_rate_limits) > 1024:
+        _transcribe_rate_limits.popitem(last=False)
+    return count <= TRANSCRIBE_RATE_LIMIT
+
+
+def _needs_hindi_transcription_retry(text: str) -> bool:
+    for character in text:
+        if not character.isalpha():
+            continue
+        script = unicodedata.name(character, "")
+        if "LATIN" not in script and "DEVANAGARI" not in script:
+            return True
+    return False
+
+
+def _transcribe_audio(audio: bytes, filename: str, content_type: str) -> str:
+    response = llm_client.with_options(timeout=30.0).audio.transcriptions.create(
+        file=(filename, audio, content_type),
+        model="whisper-large-v3-turbo",
+        response_format="json",
+    )
+    transcript = (response.text or "").strip()
+    if transcript and _needs_hindi_transcription_retry(transcript):
+        response = llm_client.with_options(timeout=30.0).audio.transcriptions.create(
+            file=(filename, audio, content_type),
+            model="whisper-large-v3-turbo",
+            response_format="json",
+            language="hi",
+        )
+        transcript = (response.text or "").strip()
+    return transcript
+
+
 @app.middleware("http")
 async def process_request_metrics(request: Request, call_next):
     is_process = request.url.path in ("/process", "/api/process")
@@ -424,8 +473,48 @@ async def process_text_endpoint(payload: TextPayload):
 
 
 @app.post("/transcribe")
-async def disabled_transcription():
-    raise HTTPException(status_code=410, detail="Server-side transcription is disabled; use browser speech input.")
+async def transcribe_audio(request: Request, file: UploadFile = File(...)):
+    client_ip = request.client.host if request.client else "unknown"
+    if not _allow_transcribe_request(client_ip):
+        raise HTTPException(status_code=429, detail="Speech transcription limit reached. Please wait before trying again.")
+
+    suffix = Path(file.filename or "").suffix.lower()
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    supported_extensions = {".webm", ".mp4", ".m4a", ".mp3", ".mpeg", ".mpga", ".wav", ".ogg", ".oga", ".flac"}
+    supported_content_types = {
+        "audio/webm", "video/webm", "audio/mp4", "video/mp4", "audio/x-m4a",
+        "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/ogg",
+        "audio/oga", "audio/flac", "audio/x-flac",
+    }
+    if suffix not in supported_extensions or content_type not in supported_content_types:
+        raise HTTPException(status_code=415, detail="Use a WebM, MP4, M4A, MP3, WAV, OGG, or FLAC recording.")
+
+    try:
+        audio = await file.read(MAX_AUDIO_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
+
+    if not audio:
+        raise HTTPException(status_code=422, detail="No audio was recorded. Try speaking and recording again.")
+    if len(audio) > MAX_AUDIO_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Audio recording exceeds the 10 MB limit.")
+    if not llm_client.api_key:
+        raise HTTPException(status_code=503, detail="Speech transcription is not configured.")
+
+    try:
+        transcript = await run_in_threadpool(
+            _transcribe_audio,
+            audio,
+            f"recording{suffix}",
+            content_type,
+        )
+    except (APIConnectionError, APIStatusError) as error:
+        logger.warning("Speech transcription provider unavailable (%s)", type(error).__name__)
+        raise HTTPException(status_code=503, detail="Speech transcription is busy or unavailable. Please retry shortly.") from error
+
+    if not transcript:
+        raise HTTPException(status_code=422, detail="No speech was detected. Try speaking closer to the microphone.")
+    return {"success": True, "text": transcript}
 
 
 @app.get("/lookup/{word}")

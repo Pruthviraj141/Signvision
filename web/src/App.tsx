@@ -1,15 +1,14 @@
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { lookupWordApi, processSentence, resolveSignUrl, type ProcessResponse } from './lib/api';
-import { autocomplete, getWordCount } from './lib/dictionary';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lookupWordApi, processSentence, resolveSignUrl, transcribeAudio, type ProcessResponse } from './lib/api';
+import { autocomplete } from './lib/dictionary';
 import { readPreference, writePreference } from './lib/storage';
-import { startSpeechRecognition, type SpeechSession } from './lib/speech';
 import './App.css';
 
 const VideoToEnglishPage = lazy(() => import('./features/video/VideoToEnglish'));
 
-type Language = 'en' | 'hi' | 'mr';
+type Language = 'auto' | 'en' | 'hi' | 'mr';
 type Mode = 'sentence' | 'word';
 type Theme = 'dark' | 'light';
 type Avatar = 'luna' | 'marc' | 'anna' | 'francoise' | 'siggi';
@@ -28,12 +27,9 @@ const HISTORY_KEY = 'signvision.history';
 const AVATAR_KEY = 'signvision.avatar';
 const THEME_KEY = 'signvision.theme';
 const AVATARS: Avatar[] = ['luna', 'marc', 'anna', 'francoise', 'siggi'];
-const LANGUAGE_LOCALES: Record<Language, string> = {
-  en: 'en-IN',
-  hi: 'hi-IN',
-  mr: 'mr-IN',
-};
 const MAX_HISTORY = 30;
+const VIDEO_PATH = '/video-to-english';
+const MAX_RECORDING_MS = 30_000;
 
 function isAvatar(value: unknown): value is Avatar {
   return typeof value === 'string' && AVATARS.includes(value as Avatar);
@@ -52,21 +48,53 @@ function readMessage(data: unknown): Record<string, unknown> | null {
 }
 
 export default function App() {
-  if (window.location.pathname.replace(/\/+$/, '') === '/video-to-english') {
-    return (
-      <Suspense fallback={<main className="app theme-dark video-route-loading">Loading video recognition…</main>}>
-        <VideoToEnglishPage />
-      </Suspense>
-    );
+  const [route, setRoute] = useState(window.location.pathname.replace(/\/+$/, '') || '/');
+  const navigate = useCallback((path: string, replace = false) => {
+    if (replace) window.history.replaceState({}, '', path);
+    else if (window.location.pathname !== path) window.history.pushState({}, '', path);
+    setRoute(path);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setRoute(window.location.pathname.replace(/\/+$/, '') || '/');
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!(event.target instanceof Element)) return;
+      const anchor = event.target.closest('a[href]');
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.target || anchor.hasAttribute('download')) return;
+      const destination = new URL(anchor.href, window.location.href);
+      if (destination.origin !== window.location.origin || !['/', VIDEO_PATH].includes(destination.pathname)) return;
+      event.preventDefault();
+      navigate(destination.pathname);
+    };
+    window.addEventListener('popstate', onPopState);
+    document.addEventListener('click', onClick);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      document.removeEventListener('click', onClick);
+    };
+  }, [navigate]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || route === '/') return;
+    const listener = CapacitorApp.addListener('backButton', () => navigate('/', true));
+    return () => {
+      void listener.then(handle => handle.remove());
+    };
+  }, [navigate, route]);
+
+  if (route === VIDEO_PATH) {
+    return <Suspense fallback={<main className="app video-route-loading">Loading sign-to-text…</main>}><VideoToEnglishPage /></Suspense>;
   }
   return <TextToIslApp />;
 }
 
 function TextToIslApp() {
   const [text, setText] = useState('');
-  const [language, setLanguage] = useState<Language>('en');
-  const [mode, setMode] = useState<Mode>('sentence');
-  const [theme, setTheme] = useState<Theme>('dark');
+  const [language, setLanguage] = useState<Language>('auto');
+  const [theme, setTheme] = useState<Theme>('light');
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [keyboardInset, setKeyboardInset] = useState(0);
   const [avatar, setAvatar] = useState<Avatar>('luna');
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [gloss, setGloss] = useState<string[]>([]);
@@ -78,7 +106,10 @@ function TextToIslApp() {
   const [error, setError] = useState('');
   const [translation, setTranslation] = useState('');
   const [busy, setBusy] = useState(false);
-  const [listening, setListening] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [detectedLanguage, setDetectedLanguage] = useState('');
+  const [showLanguageOptions, setShowLanguageOptions] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [avatarReady, setAvatarReady] = useState(false);
@@ -94,12 +125,21 @@ function TextToIslApp() {
   const signTextRequestsRef = useRef(new Map<string, Promise<string>>());
   const avatarReadyRef = useRef(false);
   const pendingQueueRef = useRef<SignItem[] | null>(null);
-  const sessionRef = useRef<SpeechSession | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const meterAnimationRef = useRef<number | undefined>(undefined);
+  const recordingTimeoutRef = useRef<number | undefined>(undefined);
+  const recordingChunksRef = useRef<Blob[]>([]);
+  const lastRecordingRef = useRef<Blob | null>(null);
+  const lastTranscriptRef = useRef('');
+  const retryActionRef = useRef<(() => void) | null>(null);
   const requestIdRef = useRef(0);
   const modalOpenRef = useRef(false);
+  const meterRef = useRef<HTMLSpanElement>(null);
+  const keyboardBaselineRef = useRef(window.innerHeight);
 
   const currentSign = queue[queueIndex]?.word ?? '';
-  const suggestionsForInput = useMemo(() => autocomplete(text), [text]);
 
   const postAvatarMessage = useCallback((message: Record<string, unknown>) => {
     iframeRef.current?.contentWindow?.postMessage(JSON.stringify(message), window.location.origin);
@@ -134,7 +174,7 @@ function TextToIslApp() {
       const [savedHistory, savedAvatar, savedTheme] = await Promise.all([
         readPreference<HistoryEntry[]>(HISTORY_KEY, []),
         readPreference<string>(AVATAR_KEY, 'luna'),
-        readPreference<string>(THEME_KEY, 'dark'),
+        readPreference<string>(THEME_KEY, 'light'),
       ]);
       if (!active) return;
       setHistory(Array.isArray(savedHistory) ? savedHistory.slice(0, MAX_HISTORY) : []);
@@ -143,13 +183,57 @@ function TextToIslApp() {
     })();
     return () => {
       active = false;
-      void sessionRef.current?.stop();
+      window.clearTimeout(recordingTimeoutRef.current);
+      if (meterAnimationRef.current !== undefined) cancelAnimationFrame(meterAnimationRef.current);
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.onstop = null;
+        recorder.stop();
+      }
+      recordingStreamRef.current?.getTracks().forEach(track => track.stop());
+      void audioContextRef.current?.close();
     };
   }, []);
 
   useEffect(() => {
     modalOpenRef.current = showHistory || showSettings;
   }, [showHistory, showSettings]);
+
+  useEffect(() => {
+    const updateViewport = () => {
+      const viewport = window.visualViewport;
+      if (!viewport || document.activeElement?.id !== 'message-input') {
+        setKeyboardOpen(false);
+        setKeyboardInset(0);
+        return;
+      }
+      const keyboardHeight = Math.max(0, keyboardBaselineRef.current - viewport.height - viewport.offsetTop);
+      const visible = keyboardHeight > 100;
+      const layoutResized = window.innerHeight < keyboardBaselineRef.current - 100;
+      setKeyboardOpen(visible);
+      setKeyboardInset(visible && !layoutResized ? keyboardHeight : 0);
+    };
+    const onFocus = (event: FocusEvent) => {
+      if (event.target instanceof HTMLTextAreaElement && event.target.id === 'message-input') {
+        keyboardBaselineRef.current = window.innerHeight;
+        window.setTimeout(updateViewport, 120);
+      }
+    };
+    const onBlur = () => window.setTimeout(updateViewport, 120);
+    const viewport = window.visualViewport;
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('focusout', onBlur);
+    window.addEventListener('resize', updateViewport);
+    viewport?.addEventListener('resize', updateViewport);
+    viewport?.addEventListener('scroll', updateViewport);
+    return () => {
+      document.removeEventListener('focusin', onFocus);
+      document.removeEventListener('focusout', onBlur);
+      window.removeEventListener('resize', updateViewport);
+      viewport?.removeEventListener('resize', updateViewport);
+      viewport?.removeEventListener('scroll', updateViewport);
+    };
+  }, []);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -192,6 +276,7 @@ function TextToIslApp() {
       const xmlText = await loadSignText(item.url);
       if (playRequest !== playRequestRef.current || queueRef.current[index] !== item) return;
       postAvatarMessage({ type: 'play', xmlText, word: item.word });
+      setStatus(`Signing: ${item.word}`);
     } catch {
       if (playRequest !== playRequestRef.current || queueRef.current[index] !== item) return;
       setError(`Could not load the sign for “${item.word}”. Check the connection and retry.`);
@@ -271,6 +356,7 @@ function TextToIslApp() {
     }
     setGloss(tokens);
     setMissing(unresolved);
+    setDetectedLanguage(response.detected_language || selectedLanguage);
     setSuggestions([...new Set(response.results.flatMap(result => result.signs.flatMap(sign => sign.similar_words ?? [])))].slice(0, 6));
     setTranslation(
       response.translated_text && response.translated_text.trim().toLowerCase() !== input.trim().toLowerCase()
@@ -288,7 +374,7 @@ function TextToIslApp() {
     await startQueue(signs);
   }, [saveHistoryEntry, startQueue]);
 
-  const submit = useCallback(async (value = text, selectedMode = mode, selectedLanguage = language) => {
+  const submit = useCallback(async (value = text, selectedLanguage = language, requestedMode?: Mode) => {
     const input = value.trim();
     if (!input) {
       setError('Enter a word or sentence first.');
@@ -298,6 +384,13 @@ function TextToIslApp() {
       setError('Please keep the input to 500 characters or fewer.');
       return;
     }
+    const selectedMode = requestedMode ?? (
+      input.split(/\s+/).length === 1 &&
+      /^[a-zA-Z][a-zA-Z'-]*$/.test(input) &&
+      (selectedLanguage === 'auto' || selectedLanguage === 'en')
+        ? 'word'
+        : 'sentence'
+    );
     const requestId = ++requestIdRef.current;
     queueGenerationRef.current += 1;
     playRequestRef.current += 1;
@@ -307,7 +400,14 @@ function TextToIslApp() {
     setMissing([]);
     setSuggestions([]);
     setGloss([]);
+    setDetectedLanguage('');
+    queueRef.current = [];
+    queueIndexRef.current = -1;
+    pendingQueueRef.current = null;
+    setQueue([]);
+    setQueueIndex(-1);
     setStatus('Processing…');
+    retryActionRef.current = () => { void submit(input, selectedLanguage, selectedMode); };
     postAvatarMessage({ type: 'stop' });
     try {
       if (selectedMode === 'word') {
@@ -324,6 +424,7 @@ function TextToIslApp() {
           tokenIndex: 0,
         };
         setGloss([response.word]);
+        setDetectedLanguage(selectedLanguage === 'auto' ? 'en' : selectedLanguage);
         await saveHistoryEntry({ text: input, language: selectedLanguage, mode: selectedMode, signCount: 1, found: true });
         await startQueue([entry]);
       } else {
@@ -340,7 +441,7 @@ function TextToIslApp() {
     } finally {
       if (requestId === requestIdRef.current) setBusy(false);
     }
-  }, [handleProcessResponse, language, mode, postAvatarMessage, saveHistoryEntry, startQueue, text]);
+  }, [handleProcessResponse, language, postAvatarMessage, saveHistoryEntry, startQueue, text]);
 
   const stopPlayback = useCallback(() => {
     queueGenerationRef.current += 1;
@@ -375,8 +476,6 @@ function TextToIslApp() {
     } else if (message.type === 'error') {
       setError(String(message.message ?? 'Avatar playback failed.'));
       setStatus('Playback error');
-    } else if (message.type === 'stopped') {
-      setStatus('Stopped');
     } else if (message.type === 'avatarChanged') {
       setStatus(`Avatar ready: ${String(message.avatar ?? avatar)}`);
     }
@@ -387,32 +486,126 @@ function TextToIslApp() {
     return () => window.removeEventListener('message', handlePlayerMessage);
   }, [handlePlayerMessage]);
 
-  const toggleSpeech = async () => {
-    if (listening) {
-      await sessionRef.current?.stop();
-      sessionRef.current = null;
-      setListening(false);
-      setStatus('Transcript ready to edit');
+  const transcribeRecording = async (audio: Blob, selectedLanguage = language) => {
+    setTranscribing(true);
+    setError('');
+    setStatus('Transcribing your recording…');
+    try {
+      const response = await transcribeAudio(audio);
+      const transcript = response.text.trim();
+      if (!transcript) throw new Error('No speech was detected. Try speaking closer to the microphone.');
+      lastTranscriptRef.current = transcript;
+      setText(transcript);
+      setTranscribing(false);
+      setStatus('Translating the transcript…');
+      await submit(transcript, selectedLanguage);
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Speech transcription could not complete.';
+      setError(message);
+      setStatus('Speech input needs attention');
+      setTranscribing(false);
+      retryActionRef.current = () => {
+        if (lastRecordingRef.current) void transcribeRecording(lastRecordingRef.current, selectedLanguage);
+        else void toggleRecording();
+      };
+    }
+  };
+
+  const toggleRecording = async () => {
+    if (recording) {
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
       return;
     }
+    if (transcribing || busy) return;
     setError('');
     try {
-      const session = await startSpeechRecognition(
-        LANGUAGE_LOCALES[language],
-        transcript => setText(transcript),
-        message => {
-          setError(message);
-          setListening(false);
-          setStatus('Speech input unavailable');
-        },
-        () => setListening(false),
-      );
-      sessionRef.current = session;
-      setListening(true);
-      setStatus('Listening… Edit the transcript before sending.');
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        throw new Error('Microphone recording is not supported in this browser. You can still type your message.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordingStreamRef.current = stream;
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+        .find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      recorderRef.current = recorder;
+      recordingChunksRef.current = [];
+      recorder.ondataavailable = event => {
+        if (event.data.size) recordingChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        window.clearTimeout(recordingTimeoutRef.current);
+        recordingChunksRef.current = [];
+        stream.getTracks().forEach(track => track.stop());
+        recordingStreamRef.current = null;
+        setRecording(false);
+        setError('The microphone recording failed. Try again, or type your message.');
+        setStatus('Recording failed');
+      };
+      recorder.onstop = () => {
+        window.clearTimeout(recordingTimeoutRef.current);
+        if (meterAnimationRef.current !== undefined) cancelAnimationFrame(meterAnimationRef.current);
+        meterAnimationRef.current = undefined;
+        stream.getTracks().forEach(track => track.stop());
+        recordingStreamRef.current = null;
+        void audioContextRef.current?.close();
+        audioContextRef.current = null;
+        setRecording(false);
+        if (meterRef.current) meterRef.current.style.setProperty('--meter-level', '0%');
+        const audio = new Blob(recordingChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        recordingChunksRef.current = [];
+        recorderRef.current = null;
+        if (!audio.size) {
+          setError('No audio was recorded. Try speaking and recording again.');
+          setStatus('No audio captured');
+          return;
+        }
+        lastRecordingRef.current = audio;
+        void transcribeRecording(audio, language);
+      };
+      recorder.start(250);
+      setRecording(true);
+      setStatus('Listening… Speak now.');
+      retryActionRef.current = () => void toggleRecording();
+      recordingTimeoutRef.current = window.setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop();
+      }, MAX_RECORDING_MS);
+
+      if (typeof AudioContext !== 'undefined') {
+        const audioContext = new AudioContext();
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        audioContext.createMediaStreamSource(stream).connect(analyser);
+        audioContextRef.current = audioContext;
+        const samples = new Uint8Array(analyser.fftSize);
+        let previousUpdate = 0;
+        const updateMeter = (timestamp: number) => {
+          if (recorder.state !== 'recording') return;
+          analyser.getByteTimeDomainData(samples);
+          let sum = 0;
+          for (const sample of samples) {
+            const normalized = (sample - 128) / 128;
+            sum += normalized * normalized;
+          }
+          if (timestamp - previousUpdate >= 80) {
+            const level = Math.min(100, Math.round(Math.sqrt(sum / samples.length) * 260));
+            meterRef.current?.style.setProperty('--meter-level', `${level}%`);
+            previousUpdate = timestamp;
+          }
+          meterAnimationRef.current = requestAnimationFrame(updateMeter);
+        };
+        meterAnimationRef.current = requestAnimationFrame(updateMeter);
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Speech recognition could not start.');
-      setStatus('Speech input unavailable');
+      const exception = caught instanceof DOMException ? caught : null;
+      const message = exception?.name === 'NotAllowedError' || exception?.name === 'SecurityError'
+        ? 'Microphone permission was denied. Allow microphone access or type your message.'
+        : exception?.name === 'NotFoundError'
+          ? 'No microphone was found. Connect one or type your message.'
+          : caught instanceof Error
+            ? caught.message
+            : 'Microphone recording could not start.';
+      setError(message);
+      setStatus('Microphone unavailable');
     }
   };
 
@@ -440,9 +633,8 @@ function TextToIslApp() {
   const openHistoryItem = (entry: HistoryEntry) => {
     setText(entry.text);
     setLanguage(entry.language);
-    setMode(entry.mode);
     setShowHistory(false);
-    void submit(entry.text, entry.mode, entry.language);
+    void submit(entry.text, entry.language, entry.mode);
   };
 
   const removeHistoryItem = async (id: string) => {
@@ -452,31 +644,138 @@ function TextToIslApp() {
   };
 
   const currentTokenIndex = queue[queueIndex]?.tokenIndex;
-  const currentYear = new Date().getFullYear();
+  const detectedLanguageName = (value: string) => {
+    const languageCode = value.toLowerCase().split('-')[0];
+    return ({ en: 'English', hi: 'Hindi', mr: 'Marathi' } as Record<string, string>)[languageCode] || 'Auto-detected';
+  };
+  const hasResult = gloss.length > 0;
 
   return (
-    <main className={`app theme-${theme}`}>
+    <main className={`app theme-${theme} ${keyboardOpen ? 'keyboard-open' : ''}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="SignVision home">
           <span className="brand-mark" aria-hidden="true">SV</span>
-          <span><strong>SignVision</strong><small>English · Hindi · Marathi → ISL</small></span>
+          <span><strong>SignVision</strong></span>
         </a>
+        <nav className="feature-switch" aria-label="Translation mode">
+          <a className="selected" aria-current="page" href="/">Text to Sign</a>
+          <a href="/video-to-english">Sign to Text</a>
+        </nav>
         <div className="header-actions">
-          <span className="dictionary-count">{getWordCount().toLocaleString()} signs</span>
-          <button className="icon-button" type="button" onClick={() => setShowHistory(true)} aria-label="Open translation history">History</button>
-          <button className="icon-button" type="button" onClick={() => setShowSettings(true)} aria-label="Open settings">Settings</button>
+          <button className="icon-button" type="button" onClick={() => setShowHistory(true)} aria-label="Open translation history">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a9 9 0 1 1-1 5M3 3v5h5M12 7v5l3 2" /></svg>
+          </button>
+          <button className="icon-button" type="button" onClick={() => setShowSettings(true)} aria-label="Open settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" /><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3H3.7a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z" /></svg>
+          </button>
         </div>
       </header>
 
-      <section className="workspace">
+      <section className={`workspace ${hasResult ? 'has-result' : ''}`}>
         <div className="stage-column">
-          <div className="stage-heading">
-            <div><p className="eyebrow">YOUR ISL AVATAR</p><h1>See every sign.</h1></div>
-            <span className={`status-pill ${error ? 'status-error' : ''}`} role="status" aria-live="polite">
-              <i aria-hidden="true" />{status}
-            </span>
+          <div className="composer-heading">
+            <h1>Words into signs.</h1>
+            <p>Type or speak in English, Hindi or Marathi.</p>
           </div>
+          <form
+            className="composer-card"
+            style={keyboardInset ? { bottom: `calc(${keyboardInset}px + 8px)` } : undefined}
+            onSubmit={event => { event.preventDefault(); void submit(); }}
+          >
+            <label className="sr-only" htmlFor="message-input">Text to translate</label>
+            <textarea
+              id="message-input"
+              value={text}
+              onChange={event => {
+                setText(event.target.value);
+                lastTranscriptRef.current = '';
+                lastRecordingRef.current = null;
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
+              maxLength={500}
+              placeholder="Write something…"
+              rows={1}
+              aria-describedby="input-help"
+            />
+            <select
+              className="language-select"
+              aria-label="Input language"
+              value={language}
+              onChange={event => setLanguage(event.target.value as Language)}
+              disabled={busy || transcribing || recording}
+            >
+              <option value="auto">Auto</option>
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="mr">Marathi</option>
+            </select>
+            <button
+              className={`mic-button ${recording ? 'listening' : ''}`}
+              type="button"
+              onClick={() => void toggleRecording()}
+              disabled={busy || transcribing}
+              aria-label={recording ? 'Stop recording' : 'Record speech'}
+              aria-pressed={recording}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Z" /><path d="M19 11a7 7 0 0 1-14 0M12 18v3m-4 0h8" /></svg>
+            </button>
+            <span ref={meterRef} className={`mic-meter ${recording ? 'is-live' : ''}`} aria-hidden="true" />
+            <button className="primary-button send-button" type="submit" disabled={busy || transcribing || recording || !text.trim()}>
+              {transcribing ? <><span className="spinner" /> Listening…</> : busy ? <><span className="spinner" /> Working…</> : <>Translate <span aria-hidden="true">→</span></>}
+            </button>
+            <span className="sr-only" id="input-help">A single English word uses dictionary lookup. Enter a sentence for translation.</span>
+          </form>
+          <p className="privacy-note">Mic audio (max 30s) is sent to SignVision and Groq. It is not stored.</p>
+          <div className="input-feedback" aria-live="polite">
+            {detectedLanguage && hasResult && (
+              <div className="language-detection">
+                <button
+                  className="detected-language"
+                  type="button"
+                  aria-expanded={showLanguageOptions}
+                  onClick={() => setShowLanguageOptions(value => !value)}
+                >
+                  Detected: {detectedLanguageName(detectedLanguage)} <span aria-hidden="true">⌄</span>
+                </button>
+                {showLanguageOptions && (
+                  <div className="language-options" role="group" aria-label="Change input language">
+                    {(['auto', 'en', 'hi', 'mr'] as const).map(option => (
+                      <button
+                        key={option}
+                        type="button"
+                        onClick={() => {
+                          setLanguage(option);
+                          setShowLanguageOptions(false);
+                          void submit(lastTranscriptRef.current || text, option);
+                        }}
+                      >
+                        {option === 'auto' ? 'Auto detect' : detectedLanguageName(option)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          {error && (
+            <div className="error-box" role="alert">
+              <span>{error}</span>
+              <button type="button" onClick={() => retryActionRef.current?.()} disabled={busy || transcribing}>Retry</button>
+            </div>
+          )}
+          {suggestions.length > 0 && (
+            <div className="missing-suggestions">
+              <p>Try a supported sign:</p>
+              <div>{suggestions.map(word => <button key={word} type="button" onClick={() => { setText(word); void submit(word, language, 'word'); }}>{word}</button>)}</div>
+            </div>
+          )}
           <section className="avatar-card" aria-label="Sign language avatar">
+            <div className="stage-glow" aria-hidden="true" />
             <iframe
               key={avatarLoadKey}
               ref={iframeRef}
@@ -486,26 +785,15 @@ function TextToIslApp() {
               allow="autoplay"
             />
             {!avatarReady && <button type="button" className="avatar-retry" onClick={retryAvatar}>Retry avatar connection</button>}
-            <div className="stage-caption">
-              <span>{currentSign || 'Ready for your message'}</span>
-              <span>{queue.length ? `${Math.max(queueIndex + 1, 0)} / ${queue.length}` : 'CWASA avatar'}</span>
+            <div className="stage-footer">
+              <span className={`status-pill stage-status ${error ? 'status-error' : ''}`} role="status" aria-live="polite">
+                <i aria-hidden="true" />{status}
+              </span>
+              <button className="change-avatar" type="button" onClick={() => setShowSettings(true)}>Change avatar <span aria-hidden="true">↗</span></button>
             </div>
           </section>
-          <nav className="playback-controls" aria-label="Sign playback controls">
-            <button type="button" className="secondary-button" onClick={() => playAt(Math.max(queueIndexRef.current - 1, 0))} disabled={!queue.length || queueIndex <= 0} aria-label="Previous sign">‹ <span>Previous</span></button>
-            <button type="button" className="primary-button play-button" onClick={() => queue.length ? playAt(queueIndex < 0 ? 0 : queueIndex) : undefined} disabled={!queue.length} aria-label="Play or replay sign">▶ <span>{queueIndex >= 0 && status.startsWith('Signing') ? 'Replay sign' : 'Play signs'}</span></button>
-            <button type="button" className="secondary-button" onClick={() => {
-              const nextPaused = !paused;
-              postAvatarMessage({ type: nextPaused ? 'pause' : 'resume' });
-              setPaused(nextPaused);
-              setStatus(nextPaused ? 'Paused' : `Signing: ${currentSign}`);
-            }} disabled={!queue.length || queueIndex < 0} aria-label={paused ? 'Resume playback' : 'Pause playback'}>{paused ? 'Resume' : 'Pause'}</button>
-            <button type="button" className="secondary-button" onClick={() => playAt(Math.min(queueIndexRef.current + 1, queue.length - 1))} disabled={!queue.length || queueIndex >= queue.length - 1} aria-label="Next sign"><span>Next</span> ›</button>
-            <button type="button" className="secondary-button stop-button" onClick={stopPlayback} aria-label="Stop playback">Stop</button>
-          </nav>
           {gloss.length > 0 && (
             <section className="gloss-section" aria-label="Gloss sequence">
-              <div className="section-label"><span>ISL GLOSS</span><span>{gloss.length} tokens</span></div>
               <div className="gloss-strip">
                 {gloss.map((token, index) => {
                   const absent = missing.some(word => word.toUpperCase() === token.toUpperCase());
@@ -524,73 +812,33 @@ function TextToIslApp() {
                   );
                 })}
               </div>
-              {translation && <p className="translation-note">English meaning: {translation}</p>}
               {missing.length > 0 && <p className="missing-note">No local sign file for: {missing.join(', ')}</p>}
             </section>
           )}
+          {queue.length > 0 && (
+            <nav className="playback-controls" aria-label="Sign playback controls">
+              <button type="button" className="control-button" onClick={() => playAt(Math.max(queueIndexRef.current - 1, 0))} disabled={queueIndex <= 0} aria-label="Previous sign">‹</button>
+              <button type="button" className="control-button play-toggle" onClick={() => {
+                if (paused) {
+                  postAvatarMessage({ type: 'resume' });
+                  setPaused(false);
+                  setStatus(`Signing: ${currentSign}`);
+                } else if (status.startsWith('Signing')) {
+                  postAvatarMessage({ type: 'pause' });
+                  setPaused(true);
+                  setStatus('Paused');
+                } else {
+                  void playAt(Math.max(queueIndex, 0));
+                }
+              }} disabled={queueIndex < 0} aria-label={paused ? 'Resume playback' : status.startsWith('Signing') ? 'Pause playback' : 'Play signs'}>{paused || !status.startsWith('Signing') ? '▶' : 'Ⅱ'}</button>
+              <button type="button" className="control-button" onClick={() => playAt(Math.max(queueIndexRef.current, 0))} aria-label="Replay sequence">↻</button>
+              <button type="button" className="control-button" onClick={() => playAt(Math.min(queueIndexRef.current + 1, queue.length - 1))} disabled={queueIndex >= queue.length - 1} aria-label="Next sign">›</button>
+              <span className="playback-count">{Math.max(queueIndex + 1, 0)} / {queue.length}</span>
+            </nav>
+          )}
+          {translation && <p className="translation-note spoken-translation">{translation}</p>}
         </div>
-
-        <aside className="composer-column">
-          <nav className="feature-tabs" aria-label="Translation feature">
-            <a className="selected" aria-current="page" href="/">Text to ISL</a>
-            <a href="/video-to-english">Video to English</a>
-          </nav>
-          <section className="composer-card">
-            <div className="composer-heading">
-              <div><p className="eyebrow">TRANSLATE TO ISL</p><h2>What would you like to say?</h2></div>
-            </div>
-            <div className="mode-tabs" role="tablist" aria-label="Translation mode">
-              <button type="button" role="tab" aria-selected={mode === 'sentence'} className={mode === 'sentence' ? 'selected' : ''} onClick={() => setMode('sentence')}>Sentence</button>
-              <button type="button" role="tab" aria-selected={mode === 'word'} className={mode === 'word' ? 'selected' : ''} onClick={() => setMode('word')}>Word lookup</button>
-            </div>
-            <label className="field-label" htmlFor="language-select">Input language</label>
-            <select id="language-select" value={language} onChange={event => setLanguage(event.target.value as Language)}>
-              <option value="en">English</option><option value="hi">Hindi</option><option value="mr">Marathi</option>
-            </select>
-            <label className="field-label" htmlFor="message-input">{mode === 'word' ? 'Word or phrase' : 'Your message'}</label>
-            <textarea
-              id="message-input"
-              value={text}
-              onChange={event => setText(event.target.value)}
-              onKeyDown={event => {
-                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) void submit();
-              }}
-              maxLength={500}
-              placeholder={mode === 'word' ? 'Try: family, help, tomorrow…' : 'Type a sentence in English, Hindi, or Marathi…'}
-              rows={5}
-              aria-describedby="input-help"
-            />
-            <div className="input-meta"><span id="input-help">Ctrl + Enter to translate</span><span>{text.length}/500</span></div>
-            {mode === 'word' && text.trim() && suggestionsForInput.length > 0 && (
-              <div className="suggestion-row" aria-label="Word suggestions">
-                {suggestionsForInput.slice(0, 5).map(word => <button key={word} type="button" onClick={() => setText(word)}>{word}</button>)}
-              </div>
-            )}
-            <div className="composer-actions">
-              <button className={`secondary-button mic-button ${listening ? 'listening' : ''}`} type="button" onClick={() => void toggleSpeech()} aria-label={listening ? 'Stop speech input' : 'Start speech input'}>
-                <span aria-hidden="true">{listening ? '■' : '●'}</span>{listening ? 'Stop listening' : 'Speak'}
-              </button>
-              <button className="primary-button send-button" type="button" onClick={() => void submit()} disabled={busy || !text.trim()}>
-                {busy ? <><span className="spinner" /> Working…</> : <>Translate <span aria-hidden="true">→</span></>}
-              </button>
-            </div>
-            <p className="privacy-note">Speech recognition runs in your browser or on-device. Review the transcript before sending.</p>
-            {error && <div className="error-box" role="alert">{error}</div>}
-            {suggestions.length > 0 && (
-              <div className="missing-suggestions">
-                <p>Try a supported sign instead:</p>
-                <div>{suggestions.map(word => <button key={word} type="button" onClick={() => { setText(word); setMode('word'); void submit(word, 'word'); }}>{word}</button>)}</div>
-              </div>
-            )}
-          </section>
-          <div className="info-card">
-            <span className="info-icon" aria-hidden="true">i</span>
-            <p>SignVision converts text into ISL gloss and plays available signs. Some words may not have a local animation yet.</p>
-          </div>
-        </aside>
       </section>
-
-      <footer className="footer"><span>SignVision · {currentYear}</span><span>Made for clearer communication</span></footer>
 
       {(showHistory || showSettings) && (
         <div className="overlay" role="presentation" onMouseDown={event => {
@@ -607,7 +855,7 @@ function TextToIslApp() {
                   <article className="history-entry" key={entry.id}>
                     <button type="button" className="history-select" onClick={() => openHistoryItem(entry)}>
                       <strong>{entry.text}</strong>
-                      <small>{entry.mode === 'word' ? 'Word lookup' : 'Sentence'} · {entry.language.toUpperCase()} · {entry.signCount} signs · {new Date(entry.timestamp).toLocaleString()}</small>
+                      <small>{entry.language.toUpperCase()} · {entry.signCount} signs · {new Date(entry.timestamp).toLocaleString()}</small>
                     </button>
                     <button type="button" className="remove-button" onClick={() => void removeHistoryItem(entry.id)} aria-label={`Remove ${entry.text} from history`}>×</button>
                   </article>
@@ -623,7 +871,12 @@ function TextToIslApp() {
                 <select id="theme-select" value={theme} onChange={event => void changeTheme(event.target.value as Theme)}>
                   <option value="dark">Dark</option><option value="light">Light</option>
                 </select>
-                <p className="settings-about">The avatar animation engine loads from the CWASA service. Internet access is required for avatar startup and playback.</p>
+                <label className="field-label" htmlFor="settings-language">Input language</label>
+                <select id="settings-language" value={language} onChange={event => setLanguage(event.target.value as Language)}>
+                  <option value="auto">Auto detect</option><option value="en">English</option>
+                  <option value="hi">Hindi</option><option value="mr">Marathi</option>
+                </select>
+                <p className="settings-about">Microphone recordings up to 30 seconds are sent to SignVision and Groq for transcription. Audio is not stored.</p>
               </div>
             )}
           </section>

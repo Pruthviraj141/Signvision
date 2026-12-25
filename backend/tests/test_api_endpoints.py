@@ -63,10 +63,9 @@ def test_lookup_uses_local_sign_path():
     assert data["s3_url"] == "/signs/hello.sigml"
 
 
-def test_transcribe_endpoint_exists():
-    # The endpoint explicitly reports that server-side transcription is disabled.
+def test_transcribe_endpoint_requires_audio_upload():
     response = client.post("/transcribe")
-    assert response.status_code == 410
+    assert response.status_code == 422
 
 
 def test_process_text_fixed_expression():

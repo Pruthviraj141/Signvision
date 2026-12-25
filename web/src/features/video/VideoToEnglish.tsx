@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readPreference } from '../../lib/storage';
 
 const FRAME_COUNT = 16;
 const FEATURES_PER_FRAME = 154;
@@ -139,6 +140,7 @@ function drawLandmarks(
 }
 
 export default function VideoToEnglish() {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState('');
   const [videoReady, setVideoReady] = useState(false);
@@ -169,6 +171,16 @@ export default function VideoToEnglish() {
   const lastTimestampRef = useRef(0);
   const lastPresentedFramesRef = useRef(0);
   const lastDetectionErrorRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void readPreference<string>('signvision.theme', 'light').then(value => {
+      if (active && (value === 'light' || value === 'dark')) setTheme(value);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const requestWorker = useCallback((
     type: string,
@@ -492,7 +504,7 @@ export default function VideoToEnglish() {
             : `${handsDetected} ${handsDetected === 1 ? 'hand' : 'hands'} tracked`;
 
   return (
-    <main className="app theme-dark video-app">
+    <main className={`app theme-${theme} video-app`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="SignVision home">
           <span className="brand-mark" aria-hidden="true">SV</span>
