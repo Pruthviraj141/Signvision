@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "web/**"
+      - "signvision_isl_inference_bundle/**"
+      - "tools/export_browser_classifier.py"
       - ".github/workflows/build-android.yml"
   workflow_dispatch:
     inputs:
@@ -24,6 +26,9 @@ jobs:
       VITE_API_URL: ${{ github.event.inputs.api_url || vars.VITE_API_URL }}
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -41,6 +46,7 @@ jobs:
       - name: Install dependencies and build web assets
         working-directory: web
         run: |
+          python -m pip install joblib==1.6.0 scikit-learn==1.9.1
           npm ci
           npm run build
           npx cap sync android
