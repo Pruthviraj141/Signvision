@@ -137,9 +137,22 @@ function TextToIslApp() {
   const requestIdRef = useRef(0);
   const modalOpenRef = useRef(false);
   const meterRef = useRef<HTMLSpanElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keyboardBaselineRef = useRef(window.innerHeight);
 
   const currentSign = queue[queueIndex]?.word ?? '';
+
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#161C18' : '#F9FAF7');
+  }, [theme]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [text]);
 
   const postAvatarMessage = useCallback((message: Record<string, unknown>) => {
     iframeRef.current?.contentWindow?.postMessage(JSON.stringify(message), window.location.origin);
@@ -654,7 +667,12 @@ function TextToIslApp() {
     <main className={`app theme-${theme} ${keyboardOpen ? 'keyboard-open' : ''}`}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="SignVision home">
-          <span className="brand-mark" aria-hidden="true">SV</span>
+          <span className="brand-mark" aria-hidden="true">
+            <picture>
+              <source srcSet="/logo.webp" type="image/webp" />
+              <img src="/logo.gif" alt="" width={36} height={36} />
+            </picture>
+          </span>
           <span><strong>SignVision</strong></span>
         </a>
         <nav className="feature-switch" aria-label="Translation mode">
@@ -684,6 +702,7 @@ function TextToIslApp() {
           >
             <label className="sr-only" htmlFor="message-input">Text to translate</label>
             <textarea
+              ref={textareaRef}
               id="message-input"
               value={text}
               onChange={event => {
@@ -725,6 +744,9 @@ function TextToIslApp() {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Z" /><path d="M19 11a7 7 0 0 1-14 0M12 18v3m-4 0h8" /></svg>
             </button>
             <span ref={meterRef} className={`mic-meter ${recording ? 'is-live' : ''}`} aria-hidden="true" />
+            {text.length >= 400 && (
+              <span className="composer-counter" aria-live="polite">{text.length}/500</span>
+            )}
             <button className="primary-button send-button" type="submit" disabled={busy || transcribing || recording || !text.trim()}>
               {transcribing ? <><span className="spinner" /> Listening…</> : busy ? <><span className="spinner" /> Working…</> : <>Translate <span aria-hidden="true">→</span></>}
             </button>
