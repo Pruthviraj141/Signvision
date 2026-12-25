@@ -19,6 +19,8 @@ def main() -> int:
         if line.strip()
     ]
     failures = 0
+    changed = 0
+    unavailable_baselines = 0
     for index, case in enumerate(cases, start=1):
         body = json.dumps({"text": case["text"], "language": case["language"]}).encode("utf-8")
         request = Request(
@@ -41,11 +43,28 @@ def main() -> int:
             failures += 1
             continue
 
-        print(f"{index:02d}: {'OK' if passed else 'ERROR'} {glosses!r} ({case['review_status']})")
+        baseline = case.get("baseline_glosses")
+        if baseline is None:
+            comparison = case.get("baseline_status", "baseline unavailable")
+            unavailable_baselines += 1
+        else:
+            is_changed = glosses != baseline
+            comparison = "baseline changed" if is_changed else "baseline match"
+            changed += is_changed
+        print(
+            f"{index:02d}: {'OK' if passed else 'ERROR'} {glosses!r} "
+            f"({comparison}; {case['review_status']})"
+        )
+        if baseline is not None and glosses != baseline:
+            print(f"    baseline={baseline!r}")
         failures += not passed
 
-    print(f"Completed {len(cases)} cases; {failures} request(s) failed. Glosses are not automatically certified.")
-    return 1 if failures else 0
+    print(
+        f"Completed {len(cases)} cases; {failures} request(s) failed, "
+        f"{changed} baseline changed, {unavailable_baselines} baseline(s) unavailable. "
+        "Glosses are not automatically certified."
+    )
+    return 1 if failures or changed else 0
 
 
 if __name__ == "__main__":

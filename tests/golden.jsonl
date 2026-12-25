@@ -1,30 +1,36 @@
-{"text":"I eat an apple.","language":"en","expected_glosses":[["I","APPLE","EAT"]],"review_status":"needs human review"}
-{"text":"I do not like coffee.","language":"en","expected_glosses":[["I","COFFEE","LIKE","NOT"]],"review_status":"needs human review"}
-{"text":"She bought a new book yesterday.","language":"en","expected_glosses":[["YESTERDAY","SHE","NEW","BOOK","BUY"]],"review_status":"needs human review"}
-{"text":"We will visit the market tomorrow.","language":"en","expected_glosses":[["TOMORROW","WE","MARKET","VISIT"]],"review_status":"needs human review"}
-{"text":"Are you coming home?","language":"en","expected_glosses":[["YOU","HOME","COME","QUESTION"]],"review_status":"needs human review"}
-{"text":"Where is the nearest hospital?","language":"en","expected_glosses":[["NEAREST","HOSPITAL","WHERE","QUESTION"]],"review_status":"needs human review"}
-{"text":"Why did Rahul call me?","language":"en","expected_glosses":[["PAST","RAHUL","ME","CALL","WHY","QUESTION"]],"review_status":"needs human review"}
-{"text":"Please help my brother.","language":"en","expected_glosses":[["MY","BROTHER","HELP"]],"review_status":"needs human review"}
-{"text":"The children are playing outside.","language":"en","expected_glosses":[["CHILDREN","OUTSIDE","PLAY"]],"review_status":"needs human review"}
-{"text":"I was not feeling well.","language":"en","expected_glosses":[["I","WELL","FEEL","NOT"]],"review_status":"needs human review"}
-{"text":"If it rains, we will stay home.","language":"en","expected_glosses":[["RAIN","WE","HOME","STAY"]],"review_status":"needs human review"}
-{"text":"Can you read this letter?","language":"en","expected_glosses":[["YOU","LETTER","READ","QUESTION"]],"review_status":"needs human review"}
-{"text":"My name is Asha.","language":"en","expected_glosses":[["MY","NAME","ASHA"]],"review_status":"needs human review"}
-{"text":"Asha lives in Pune.","language":"en","expected_glosses":[["ASHA","PUNE","LIVE"]],"review_status":"needs human review"}
-{"text":"I am eating. You are reading.","language":"en","expected_glosses":[["I","EAT"],["YOU","READ"]],"review_status":"needs human review"}
-{"text":"He came home, but I was sleeping.","language":"en","expected_glosses":[["PAST","HE","HOME","COME"],["PAST","I","SLEEP"]],"review_status":"needs human review"}
-{"text":"Do not open the door.","language":"en","expected_glosses":[["DOOR","OPEN","NOT"]],"review_status":"needs human review"}
-{"text":"Have you eaten food?","language":"en","expected_glosses":[["YOU","FOOD","EAT","QUESTION"]],"review_status":"needs human review"}
-{"text":"Thank you very much.","language":"en","expected_glosses":[["THANK YOU"]],"review_status":"needs human review"}
-{"text":"Good morning, how are you?","language":"en","expected_glosses":[["GOOD MORNING"],["HOW ARE YOU"]],"review_status":"needs human review"}
-{"text":"नमस्ते","language":"hi","expected_glosses":[["HELLO"]],"review_status":"needs human review"}
-{"text":"धन्यवाद","language":"hi","expected_glosses":[["THANK YOU"]],"review_status":"needs human review"}
-{"text":"आप कैसे हैं?","language":"hi","expected_glosses":[["YOU","HOW","QUESTION"]],"review_status":"needs human review"}
-{"text":"क्या आपने खाना खाया?","language":"hi","expected_glosses":[["YOU","FOOD","EAT","QUESTION"]],"review_status":"needs human review"}
-{"text":"मुझे मदद चाहिए।","language":"hi","expected_glosses":[["I","HELP","NEED"]],"review_status":"needs human review"}
-{"text":"मेरा नाम राहुल है।","language":"hi","expected_glosses":[["MY","NAME","RAHUL"]],"review_status":"needs human review"}
-{"text":"तुम्ही कसे आहात?","language":"mr","expected_glosses":[["YOU","HOW","QUESTION"]],"review_status":"needs human review"}
-{"text":"नमस्कार","language":"mr","expected_glosses":[["HELLO"]],"review_status":"needs human review"}
-{"text":"तुम्ही जेवण केले का?","language":"mr","expected_glosses":[["YOU","FOOD","EAT","QUESTION"]],"review_status":"needs human review"}
-{"text":"मला मदत हवी आहे.","language":"mr","expected_glosses":[["I","HELP","NEED"]],"review_status":"needs human review"}
+{"text": "I eat an apple.", "language": "en", "expected_glosses": [["I", "APPLE", "EAT"]], "review_status": "needs human review", "baseline_glosses": [["I", "APPLE", "EAT"]], "baseline_status": "captured_local_fallback"}
+{"text": "I do not like coffee.", "language": "en", "expected_glosses": [["I", "COFFEE", "LIKE", "NOT"]], "review_status": "needs human review", "baseline_glosses": [["I", "LIKE", "NOT", "NOT"]], "baseline_status": "captured_local_fallback"}
+{"text": "She bought a new book yesterday.", "language": "en", "expected_glosses": [["YESTERDAY", "SHE", "NEW", "BOOK", "BUY"]], "review_status": "needs human review", "baseline_glosses": [["YESTERDAY", "SHE", "NEW", "BOUGHT"]], "baseline_status": "captured_local_fallback"}
+{"text": "We will visit the market tomorrow.", "language": "en", "expected_glosses": [["TOMORROW", "WE", "MARKET", "VISIT"]], "review_status": "needs human review", "baseline_glosses": [["TOMORROW", "WE", "MARKET", "VISIT"]], "baseline_status": "captured_local_fallback"}
+{"text": "Are you coming home?", "language": "en", "expected_glosses": [["YOU", "HOME", "COME", "QUESTION"]], "review_status": "needs human review", "baseline_glosses": [["YOU", "HOME", "COMING", "Q"]], "baseline_status": "captured_local_fallback"}
+{"text": "Where is the nearest hospital?", "language": "en", "expected_glosses": [["NEAREST", "HOSPITAL", "WHERE", "QUESTION"]], "review_status": "needs human review", "baseline_glosses": [["NEAREST", "HOSPITAL", "WHERE"]], "baseline_status": "captured_local_fallback"}
+{"text": "Why did Rahul call me?", "language": "en", "expected_glosses": [["PAST", "RAHUL", "ME", "CALL", "WHY", "QUESTION"]], "review_status": "needs human review", "baseline_glosses": [["YESTERDAY", "RAHUL", "ME", "CALL", "WHY"]], "baseline_status": "captured_local_fallback"}
+{"text": "Please help my brother.", "language": "en", "expected_glosses": [["MY", "BROTHER", "HELP"]], "review_status": "needs human review", "baseline_glosses": [["I", "BROTHER"]], "baseline_status": "captured_local_fallback"}
+{"text": "The children are playing outside.", "language": "en", "expected_glosses": [["CHILDREN", "OUTSIDE", "PLAY"]], "review_status": "needs human review", "baseline_glosses": [["CHILDREN", "OUTSIDE", "PLAYING"]], "baseline_status": "captured_local_fallback"}
+{"text": "I was not feeling well.", "language": "en", "expected_glosses": [["I", "WELL", "FEEL", "NOT"]], "review_status": "needs human review", "baseline_glosses": [["YESTERDAY", "I", "FEELING", "NOT", "NOT"]], "baseline_status": "captured_local_fallback"}
+{"text": "If it rains, we will stay home.", "language": "en", "expected_glosses": [["RAIN", "WE", "HOME", "STAY"]], "review_status": "needs human review", "baseline_glosses": [["FUTURE", "IT", "RAINS"]], "baseline_status": "captured_local_fallback"}
+{"text": "Can you read this letter?", "language": "en", "expected_glosses": [["YOU", "LETTER", "READ", "QUESTION"]], "review_status": "needs human review", "baseline_glosses": [["YOU", "LETTER", "READ", "Q"]], "baseline_status": "captured_local_fallback"}
+{"text": "My name is Asha.", "language": "en", "expected_glosses": [["MY", "NAME", "ASHA"]], "review_status": "needs human review", "baseline_glosses": [["I", "NAME", "MY"]], "baseline_status": "captured_local_fallback"}
+{"text": "Asha lives in Pune.", "language": "en", "expected_glosses": [["ASHA", "PUNE", "LIVE"]], "review_status": "needs human review", "baseline_glosses": [["ASHA", "IN", "LIVES"]], "baseline_status": "captured_local_fallback"}
+{"text": "I am eating. You are reading.", "language": "en", "expected_glosses": [["I", "EAT"], ["YOU", "READ"]], "review_status": "needs human review", "baseline_glosses": [["I", "EATING"], ["YOU", "READING"]], "baseline_status": "captured_local_fallback"}
+{"text": "He came home, but I was sleeping.", "language": "en", "expected_glosses": [["PAST", "HE", "HOME", "COME"], ["PAST", "I", "SLEEP"]], "review_status": "needs human review", "baseline_glosses": [["YESTERDAY", "HE", "HOME", "CAME"]], "baseline_status": "captured_local_fallback"}
+{"text": "Do not open the door.", "language": "en", "expected_glosses": [["DOOR", "OPEN", "NOT"]], "review_status": "needs human review", "baseline_glosses": [["NOT", "DOOR", "OPEN", "NOT", "Q"]], "baseline_status": "captured_local_fallback"}
+{"text": "Have you eaten food?", "language": "en", "expected_glosses": [["YOU", "FOOD", "EAT", "QUESTION"]], "review_status": "needs human review", "baseline_glosses": [["YOU", "FOOD", "EATEN", "Q"]], "baseline_status": "captured_local_fallback"}
+{"text": "Thank you very much.", "language": "en", "expected_glosses": [["THANK YOU"]], "review_status": "needs human review", "baseline_glosses": [["THANK YOU"]], "baseline_status": "captured_local_fallback"}
+{"text": "Good morning, how are you?", "language": "en", "expected_glosses": [["GOOD MORNING"], ["HOW ARE YOU"]], "review_status": "needs human review", "baseline_glosses": [["YOU", "MORNING", "GOOD", "HOW"]], "baseline_status": "captured_local_fallback"}
+{"text": "नमस्ते", "language": "hi", "expected_glosses": [["HELLO"]], "review_status": "needs human review", "baseline_glosses": [["HELLO"]], "baseline_status": "captured_local_fallback"}
+{"text": "धन्यवाद", "language": "hi", "expected_glosses": [["THANK YOU"]], "review_status": "needs human review", "baseline_glosses": [["THANK YOU"]], "baseline_status": "captured_local_fallback"}
+{"text": "आप कैसे हैं?", "language": "hi", "expected_glosses": [["YOU", "HOW", "QUESTION"]], "review_status": "needs human review", "baseline_glosses": [["HOW ARE YOU"]], "baseline_status": "captured_local_fallback"}
+{"text": "क्या आपने खाना खाया?", "language": "hi", "expected_glosses": [["YOU", "FOOD", "EAT", "QUESTION"]], "review_status": "needs human review", "baseline_glosses": [["YOU", "FOOD", "EATEN", "Q"]], "baseline_status": "captured_local_fallback"}
+{"text": "मुझे मदद चाहिए।", "language": "hi", "expected_glosses": [["I", "HELP", "NEED"]], "review_status": "needs human review", "baseline_glosses": [["I", "HELP", "NEED"]], "baseline_status": "captured_local_fallback"}
+{"text": "मेरा नाम राहुल है।", "language": "hi", "expected_glosses": [["MY", "NAME", "RAHUL"]], "review_status": "needs human review", "baseline_glosses": null, "baseline_status": "unavailable_without_groq:ValueError"}
+{"text": "तुम्ही कसे आहात?", "language": "mr", "expected_glosses": [["YOU", "HOW", "QUESTION"]], "review_status": "needs human review", "baseline_glosses": [["HOW ARE YOU"]], "baseline_status": "captured_local_fallback"}
+{"text": "नमस्कार", "language": "mr", "expected_glosses": [["HELLO"]], "review_status": "needs human review", "baseline_glosses": [["HELLO"]], "baseline_status": "captured_local_fallback"}
+{"text": "तुम्ही जेवण केले का?", "language": "mr", "expected_glosses": [["YOU", "FOOD", "EAT", "QUESTION"]], "review_status": "needs human review", "baseline_glosses": [["YOU", "FOOD", "EATEN", "Q"]], "baseline_status": "captured_local_fallback"}
+{"text": "मला मदत हवी आहे.", "language": "mr", "expected_glosses": [["I", "HELP", "NEED"]], "review_status": "needs human review", "baseline_glosses": [["I", "HELP", "NEED"]], "baseline_status": "captured_local_fallback"}
+{"text": "I have three books.", "language": "en", "expected_glosses": [["I", "THREE", "BOOK", "HAVE"]], "review_status": "needs human review", "baseline_glosses": [["I", "BOOKS", "THREE"]], "baseline_status": "captured_local_fallback"}
+{"text": "The quokka is invisible.", "language": "en", "expected_glosses": [["QUOKKA", "INVISIBLE"]], "review_status": "needs human review", "baseline_glosses": [["QUOKKA", "INVISIBLE"]], "baseline_status": "captured_local_fallback"}
+{"text": "Asha bought twelve apples yesterday.", "language": "en", "expected_glosses": [["YESTERDAY", "ASHA", "TWELVE", "APPLE", "BUY"]], "review_status": "needs human review", "baseline_glosses": [["YESTERDAY", "ASHA", "TWELVE", "BOUGHT"]], "baseline_status": "captured_local_fallback"}
+{"text": "If it rains tomorrow, we will stay home.", "language": "en", "expected_glosses": [["TOMORROW", "RAIN", "WE", "HOME", "STAY"]], "review_status": "needs human review", "baseline_glosses": [["TOMORROW", "IT", "RAINS"]], "baseline_status": "captured_local_fallback"}
+{"text": "मेरा नाम राहुल है।", "language": "hi", "expected_glosses": [["MY", "NAME", "RAHUL"]], "review_status": "needs human review", "baseline_glosses": null, "baseline_status": "unavailable_without_groq:ValueError"}
+{"text": "मला तीन सफरचंद नको आहेत.", "language": "mr", "expected_glosses": [["I", "THREE", "APPLE", "NOT", "WANT"]], "review_status": "needs human review", "baseline_glosses": null, "baseline_status": "unavailable_without_groq:ValueError"}
