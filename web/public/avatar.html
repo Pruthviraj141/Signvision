@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SignVision avatar player</title>
+    <link rel="stylesheet" href="https://vhg.cmp.uea.ac.uk/tech/jas/vhg2026/cwa/cwasa.css">
+    <style>
+      * { box-sizing: border-box; }
+      html, body, .player { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+      .player { position: relative; display: flex; align-items: center; justify-content: center; }
+      .CWASAAvatar { width: min(100%, 520px) !important; height: 100% !important; }
+      .status { position: absolute; left: 50%; bottom: 62px; z-index: 4; transform: translateX(-50%);
+        max-width: 90%; overflow: hidden; padding: 7px 12px; border: 1px solid #ffffff24;
+        border-radius: 999px; background: #071018c9; color: #edf5f4; font: 12px system-ui, sans-serif;
+        text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+      .hidden { display: none !important; }
+      .word { position: absolute; top: 16px; left: 16px; z-index: 4; padding: 7px 12px;
+        border: 1px solid #56d6bd55; border-radius: 10px; background: #071018bd;
+        color: #74e6d0; font: 700 12px system-ui, sans-serif; }
+      .spinner { position: absolute; top: 50%; left: 50%; z-index: 3; width: 30px; height: 30px;
+        margin: -15px; border: 3px solid #ffffff26; border-top-color: #56d6bd; border-radius: 50%;
+        animation: spin .8s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <main class="player">
+      <div id="avatar" class="CWASAAvatar av0"></div>
+      <span id="word" class="word hidden"></span>
+      <span id="spinner" class="spinner"></span>
+      <span id="status" class="status">Loading avatar…</span>
+      <div class="hidden">
+        <button class="bttnStop av0" id="stop-button">Stop</button>
+        <input class="statusExtra av0" id="player-status">
+        <select class="menuAv av0" id="avatar-select">
+          <option value="luna">luna</option><option value="marc">marc</option>
+          <option value="anna">anna</option><option value="francoise">francoise</option>
+          <option value="siggi">siggi</option>
+        </select>
+      </div>
+      <div class="SToCA"></div>
+    </main>
+    <script>
+      const avatars = ['luna', 'marc', 'anna', 'francoise', 'siggi'];
+      let avatar = 'luna';
+      let playing = false;
+      let ready = false;
+      const statusNode = document.getElementById('status');
+      const spinnerNode = document.getElementById('spinner');
+      const wordNode = document.getElementById('word');
+      const playerStatus = document.getElementById('player-status');
+      const avatarSelect = document.getElementById('avatar-select');
+
+      window.CWA_CFG_DATA = {
+        jasBase: 'https://vhg.cmp.uea.ac.uk/tech/jas/vhg2026/',
+        jasVersionTag: 'vhg2026',
+        sigmlBase: 'sigml',
+        avJARBase: 'avatars',
+        avJSONBase: 'avjson',
+        useAvatarJARs: true,
+        animgenFPS: 30,
+        avs: avatars,
+        avsfull: avatars,
+        avSettings: [{
+          width: 384, height: 320, avList: 'avsfull', initAv: avatar,
+          ambIdle: false, initCamera: [0, 0.20, 3.20, 5, 18, 30, -1, -1],
+          allowFrameSteps: true, allowSiGMLText: true,
+        }],
+      };
+      window.CWA_CLIENT_CFG_DATA = {
+        avSettings: [{
+          width: 384, height: 320, avList: 'avsfull', initAv: avatar,
+          ambIdle: false, allowFrameSteps: true, allowSiGMLText: true,
+        }],
+      };
+
+      function send(message) {
+        window.parent.postMessage(JSON.stringify(message), window.location.origin);
+      }
+
+      function setStatus(value, spinning) {
+        statusNode.textContent = value;
+        statusNode.classList.toggle('hidden', !value);
+        spinnerNode.classList.toggle('hidden', !spinning);
+      }
+
+      function setWord(value) {
+        wordNode.textContent = value || '';
+        wordNode.classList.toggle('hidden', !value);
+      }
+
+      function installHooks() {
+        if (!window.CWASA || !window.CWASA.addHook) return;
+        window.CWASA.addHook('avatarloading', event => {
+          setStatus(`Loading ${event?.msg || avatar}…`, true);
+        });
+        window.CWASA.addHook('avatarloaded', event => {
+          avatar = event?.msg || avatar;
+          ready = true;
+          setStatus('Avatar ready', false);
+          send({ type: 'ready' });
+          send({ type: 'avatarChanged', avatar });
+        });
+        window.CWASA.addHook('avatarsign', event => {
+          const current = event?.g?.replace(/_\\d+$/, '') || '';
+          if (current) setWord(current);
+          send({ type: 'playing', word: current });
+        });
+        window.CWASA.addHook('animactive', () => {
+          playing = true;
+          send({ type: 'playing', word: wordNode.textContent || '' });
+        });
+        window.CWASA.addHook('animidle', () => {
+          if (!playing) return;
+          playing = false;
+          send({ type: 'finished', word: wordNode.textContent || '' });
+          setStatus('Sign complete', false);
+        });
+      }
+
+      function play(xmlText, word) {
+        if (!ready) {
+          send({ type: 'error', message: 'Avatar is still loading.' });
+          return;
+        }
+        if (typeof xmlText !== 'string' || !xmlText.trim() || !window.CWASA?.playSiGMLText) {
+          send({ type: 'error', message: 'The avatar cannot play this sign file.' });
+          return;
+        }
+        setWord(word);
+        setStatus(`Signing: ${word}`, false);
+        try {
+          window.CWASA.playSiGMLText(xmlText, 0);
+        } catch {
+          send({ type: 'error', message: 'Could not start this sign animation.' });
+        }
+      }
+
+      function stop() {
+        playing = false;
+        if (window.CWASA?.stopSiGML) window.CWASA.stopSiGML(0);
+        document.querySelector('.bttnStop')?.click();
+        setWord('');
+        setStatus('Stopped', false);
+        send({ type: 'stopped' });
+      }
+
+      function changeAvatar(next) {
+        if (!avatars.includes(next) || next === avatar) return;
+        avatar = next;
+        avatarSelect.value = next;
+        setStatus(`Loading ${next}…`, true);
+        avatarSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+
+      window.addEventListener('message', event => {
+        if (event.source !== window.parent || event.origin !== window.location.origin) return;
+        try {
+          const message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+          if (message?.type === 'play') play(message.xmlText, message.word);
+          else if (message?.type === 'stop') stop();
+          else if (message?.type === 'pause') {
+            const panel = window.avPanels?.[0];
+            panel?.suspendPlay?.();
+            send({ type: 'status', status: 'paused' });
+          } else if (message?.type === 'resume') {
+            const panel = window.avPanels?.[0];
+            panel?.resumePlay?.();
+            send({ type: 'status', status: 'playing' });
+          } else if (message?.type === 'changeAvatar') changeAvatar(message.avatar);
+        } catch {
+          send({ type: 'error', message: 'Invalid message sent to avatar player.' });
+        }
+      });
+
+      const script = document.createElement('script');
+      script.src = 'https://vhg.cmp.uea.ac.uk/tech/jas/vhg2026/cwa/allcsa.js';
+      script.onload = () => {
+        installHooks();
+        window.CWASA?.init?.(window.CWA_CFG_DATA, window.CWA_CLIENT_CFG_DATA);
+        window.setTimeout(() => {
+          if (ready) return;
+          ready = true;
+          setStatus('Avatar ready', false);
+          send({ type: 'ready' });
+        }, 10000);
+      };
+      script.onerror = () => {
+        setStatus('Avatar service unavailable', false);
+        send({ type: 'error', message: 'Could not load the CWASA avatar service. Check the connection and retry.' });
+      };
+      document.head.appendChild(script);
+    </script>
+  </body>
+</html>

@@ -55,6 +55,11 @@ class MockRedisDict:
     def delete(self, key):
         self.store.pop(key, None)
 
+    def eval(self, _script, _num_keys, key, window_seconds):
+        count = int(self.store.get(key, 0)) + 1
+        self.store[key] = count
+        return count
+
     def ping(self):
         return True
 

@@ -3,10 +3,10 @@ from unittest.mock import patch, MagicMock
 from groq import AuthenticationError, RateLimitError
 try:
     from backend.app.core.config import settings
-    from backend.app.core.nlp_engine import groq_key_manager, call_llm, _mask_key
+    from backend.app.core.nlp_engine import groq_key_manager, call_llm, _mask_key, llm_client
 except ImportError:
     from app.core.config import settings
-    from app.core.nlp_engine import groq_key_manager, call_llm, _mask_key
+    from app.core.nlp_engine import groq_key_manager, call_llm, _mask_key, llm_client
 
 
 def test_groq_keys_loaded_from_settings():
@@ -24,9 +24,11 @@ def test_mask_key():
 NLP_MODULE = groq_key_manager.__module__
 
 
-def test_groq_failover_on_authentication_error():
-    groq_key_manager.current_index = 0
-    groq_key_manager.invalid_keys.clear()
+def test_groq_failover_on_authentication_error(monkeypatch):
+    monkeypatch.setattr(groq_key_manager, "keys", ["test-key-1", "test-key-2"])
+    monkeypatch.setattr(groq_key_manager, "current_index", 0)
+    monkeypatch.setattr(groq_key_manager, "invalid_keys", set())
+    monkeypatch.setattr(llm_client, "api_key", llm_client.api_key)
 
     mock_completion = MagicMock()
     mock_completion.choices = [
@@ -74,3 +76,43 @@ def test_all_keys_exhausted_raises_error():
         with patch("time.sleep", return_value=None):
             with pytest.raises(ValueError, match="LLM call failed after"):
                 call_llm("test prompt")
+
+
+def test_gpt_oss_uses_low_reasoning_effort():
+    groq_key_manager.current_index = 0
+    groq_key_manager.invalid_keys.clear()
+    completion = MagicMock()
+    completion.choices = [
+        MagicMock(
+            message=MagicMock(
+                content='{"result": "ok"}',
+                reasoning="internal reasoning",
+            )
+        )
+    ]
+    completion.usage = None
+
+    with patch.object(settings, "GROQ_MODEL", "openai/gpt-oss-20b"):
+        with patch(f"{NLP_MODULE}.llm_client.chat.completions.create", return_value=completion) as create:
+            assert call_llm("return json") == {"result": "ok"}
+            assert create.call_args.kwargs["reasoning_effort"] == "low"
+
+
+def test_reasoning_is_not_used_as_final_response_content():
+    groq_key_manager.current_index = 0
+    groq_key_manager.invalid_keys.clear()
+    completion = MagicMock()
+    completion.choices = [
+        MagicMock(
+            message=MagicMock(
+                content="",
+                reasoning='{"result": "not final content"}',
+            )
+        )
+    ]
+    completion.usage = None
+
+    with patch(f"{NLP_MODULE}.llm_client.chat.completions.create", return_value=completion):
+        with patch("time.sleep", return_value=None):
+            with pytest.raises(ValueError, match="LLM call failed after"):
+                call_llm("return json")

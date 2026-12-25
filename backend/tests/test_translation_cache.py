@@ -35,6 +35,12 @@ class MockRedisDict:
         self.store.pop(key, None)
         self.ttls.pop(key, None)
 
+    def eval(self, _script, _num_keys, key, window_seconds):
+        count = int(self.store.get(key, 0)) + 1
+        self.store[key] = count
+        self.ttls.setdefault(key, time.time() + window_seconds)
+        return count
+
     def ping(self):
         return True
 
@@ -107,7 +113,7 @@ def test_cache_ttl_expiry(clean_cache_state):
 
     with patch("backend.app.main._process_and_lookup", return_value=mock_results) as mock_pipeline:
         # Request 1 with short simulated TTL
-        key = translation_cache.generate_cache_key("hello world", True, "en")
+        key = translation_cache.generate_cache_key("hello world", "en")
         res1 = client.post("/process", json={"text": "hello world", "use_semantic_fallback": True})
         assert res1.status_code == 200
         assert res1.headers.get("x-translation-cache") == "MISS"
@@ -138,25 +144,32 @@ def test_cache_key_separation_punctuation(clean_cache_state):
         assert mock_pipeline.call_count == 2
 
         # Key check
-        k1 = translation_cache.generate_cache_key("You come.", True, "en")
-        k2 = translation_cache.generate_cache_key("You come?", True, "en")
+        k1 = translation_cache.generate_cache_key("You come.", "en")
+        k2 = translation_cache.generate_cache_key("You come?", "en")
         assert k1 != k2
 
 
-def test_cache_key_separation_parameters(clean_cache_state):
-    """Semantic fallback and language options produce separate cache keys."""
-    k_fallback_true = translation_cache.generate_cache_key("test word", True, "en")
-    k_fallback_false = translation_cache.generate_cache_key("test word", False, "en")
-    assert k_fallback_true != k_fallback_false
-
-    k_lang_en = translation_cache.generate_cache_key("test word", True, "en")
-    k_lang_hi = translation_cache.generate_cache_key("test word", True, "hi")
+def test_cache_key_uses_normalized_text_language_and_version(clean_cache_state):
+    """Cache identity excludes runtime flags and separates language."""
+    k_lang_en = translation_cache.generate_cache_key("test word", "en")
+    k_lang_hi = translation_cache.generate_cache_key("test word", "hi")
     assert k_lang_en != k_lang_hi
 
     # Case insensitivity with identical punctuation
-    k_upper = translation_cache.generate_cache_key("HELLO FRIEND!", True, "en")
-    k_lower = translation_cache.generate_cache_key("  hello   friend!  ", True, "en")
+    k_upper = translation_cache.generate_cache_key("HELLO FRIEND!", "en")
+    k_lower = translation_cache.generate_cache_key("  hello   friend!  ", "en")
     assert k_upper == k_lower
+
+
+def test_rate_limit_fails_open_when_redis_is_unavailable(clean_cache_state):
+    import redis
+
+    failing_client = MagicMock()
+    failing_client.eval.side_effect = redis.ConnectionError("Connection refused")
+    translation_cache._client = failing_client
+    translation_cache.enabled = True
+
+    assert translation_cache.check_rate_limit("192.0.2.1", 10, 60) is None
 
 
 def test_redis_unavailable_fail_open():
@@ -193,7 +206,7 @@ def test_empty_input_not_cached(clean_cache_state):
     assert res.headers.get("x-translation-cache") == "BYPASS"
     data = res.json()
     assert data["success"] is False
-    assert len(clean_cache_state.store) == 0
+    assert not any(key.startswith("signvision:trans:") for key in clean_cache_state.store)
 
 
 def test_inflight_deduplication():

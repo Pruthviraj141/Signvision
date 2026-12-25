@@ -30,13 +30,6 @@ export interface SearchResult {
 // Cast imported data to proper type
 const signData = signLanguageData as SignLanguageDataMap;
 
-// S3 bucket configuration (fallback if not in JSON)
-const S3_CONFIG = {
-  bucket: "signvision-data-741452524968-bucket",
-  region: "ap-south-1",
-  basePath: "sigml-files",
-};
-
 /**
  * Normalize a word for lookup
  * - Convert to uppercase (JSON keys are uppercase)
@@ -54,12 +47,9 @@ export function normalizeForS3(word: string): string {
   return word.trim().toLowerCase().replace(/\s+/g, "_");
 }
 
-/**
- * Build S3 URL for a word (fallback if not in JSON)
- */
-export function buildS3Url(word: string): string {
-  const normalized = normalizeForS3(word);
-  return `https://${S3_CONFIG.bucket}.s3.${S3_CONFIG.region}.amazonaws.com/${S3_CONFIG.basePath}/${normalized}.sigml`;
+function toLocalSignUrl(remoteUrl: string): string {
+  const filename = decodeURIComponent(new URL(remoteUrl).pathname.split('/').pop() || '');
+  return `/signs/${encodeURIComponent(filename)}`;
 }
 
 /**
@@ -89,7 +79,7 @@ export function lookupWord(query: string): SearchResult {
     if (data.s3_url && data.s3_url.length > 0) {
       return {
         found: true,
-        url: data.s3_url,
+        url: toLocalSignUrl(data.s3_url),
         word: normalizedQuery,
         originalQuery,
         matchType: "exact",
@@ -103,7 +93,7 @@ export function lookupWord(query: string): SearchResult {
       if (data.s3_url && data.s3_url.length > 0) {
         return {
           found: true,
-          url: data.s3_url,
+          url: toLocalSignUrl(data.s3_url),
           word: word,
           originalQuery,
           matchType: "anchor",
@@ -127,7 +117,7 @@ export function lookupWord(query: string): SearchResult {
     const bestMatch = partialMatches[0];
     return {
       found: true,
-      url: signData[bestMatch].s3_url,
+      url: toLocalSignUrl(signData[bestMatch].s3_url),
       word: bestMatch,
       originalQuery,
       matchType: "partial",

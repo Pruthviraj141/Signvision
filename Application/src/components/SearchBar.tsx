@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { Button } from './ui/Button';
 import { autocomplete } from '../services/s3Service';
-import { transcribeAudio } from '../services/apiService';
 import { COLORS, RADII, TYPOGRAPHY, SHADOWS } from '../theme/tokens';
 import {
   ExpoSpeechRecognitionModule,
@@ -36,6 +35,50 @@ export interface SearchBarProps {
   micPlacement?: 'inline' | 'above';
   selectedLanguage?: 'en' | 'hi' | 'mr';
   onLanguageChange?: (lang: 'en' | 'hi' | 'mr') => void;
+}
+
+/**
+ * Removes repeated words or duplicate phrases common in speech recognition
+ * (e.g. "you you you look look good good" -> "you look good")
+ */
+export function cleanDuplicateWords(text: string): string {
+  if (!text) return '';
+  const trimmed = text.replace(/\s+/g, ' ').trim();
+  if (!trimmed) return '';
+
+  const words = trimmed.split(' ');
+  const cleaned: string[] = [];
+  const allowedRepeats = new Set(['bye', 'ha', 'tata', 'टाटा', 'बाय']);
+
+  for (let i = 0; i < words.length; i++) {
+    const currentWord = words[i];
+    const prevWord = cleaned[cleaned.length - 1];
+
+    const normCurrent = currentWord.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    const normPrev = prevWord ? prevWord.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '';
+
+    if (normCurrent && normCurrent === normPrev && !allowedRepeats.has(normCurrent)) {
+      continue;
+    }
+    cleaned.push(currentWord);
+  }
+
+  // Deduplicate consecutive 2-word repeated phrases (e.g. "you look you look good" -> "you look good")
+  const resultWords: string[] = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    if (i + 3 < cleaned.length) {
+      const p1 = (cleaned[i] + ' ' + cleaned[i + 1]).toLowerCase();
+      const p2 = (cleaned[i + 2] + ' ' + cleaned[i + 3]).toLowerCase();
+      if (p1 === p2) {
+        resultWords.push(cleaned[i], cleaned[i + 1]);
+        i += 3;
+        continue;
+      }
+    }
+    resultWords.push(cleaned[i]);
+  }
+
+  return resultWords.join(' ').trim();
 }
 
 export const SearchBar: React.FC<SearchBarProps> = ({
@@ -63,18 +106,13 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [isTranscribing, setIsTranscribing] = useState(false);
+  const isTranscribing = false;
   const [isFocused, setIsFocused] = useState(false);
   const inputRef = useRef<TextInput>(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const listenPulseAnim = useRef(new Animated.Value(1)).current;
   const webRecognitionRef = useRef<any>(null);
-  const mediaRecorderRef = useRef<any>(null);
-  const audioStreamRef = useRef<any>(null);
-  const audioChunksRef = useRef<any[]>([]);
   const latestTranscriptRef = useRef<string>('');
-  const nativeFallbackLanguageRef = useRef<'hi' | 'mr' | null>(null);
-  const nativeRecognitionFailedRef = useRef(false);
 
   // Pulse animation for loading state
   useEffect(() => {
@@ -128,16 +166,6 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           webRecognitionRef.current.abort();
         } catch (e) {}
       }
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        try {
-          mediaRecorderRef.current.stop();
-        } catch (e) {}
-      }
-      if (audioStreamRef.current) {
-        try {
-          audioStreamRef.current.getTracks().forEach((track: any) => track.stop());
-        } catch (e) {}
-      }
     };
   }, []);
 
@@ -189,137 +217,19 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     }
   }, []);
 
-  // Stop any active Web audio recording or speech recognition
+  // Stop any active browser speech recognition
   const stopWebSpeech = useCallback(() => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch (e) {}
-    }
-
     if (webRecognitionRef.current) {
       try {
         webRecognitionRef.current.stop();
       } catch (e) {}
     }
 
-    if (audioStreamRef.current) {
-      try {
-        audioStreamRef.current.getTracks().forEach((track: any) => track.stop());
-      } catch (e) {}
-      audioStreamRef.current = null;
-    }
-
     setIsListening(false);
   }, []);
 
-  // Web MediaRecorder fallback: Records audio and transcribes via backend /transcribe
-  const startMediaRecorderWeb = useCallback(async () => {
-    if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      Alert.alert(
-        'Microphone Unsupported',
-        'Audio recording is not supported in this browser environment.'
-      );
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioStreamRef.current = stream;
-
-      let mimeType = '';
-      if (typeof MediaRecorder !== 'undefined') {
-        const types = [
-          'audio/webm;codecs=opus',
-          'audio/webm',
-          'audio/ogg;codecs=opus',
-          'audio/mp4',
-        ];
-        for (const t of types) {
-          if (MediaRecorder.isTypeSupported(t)) {
-            mimeType = t;
-            break;
-          }
-        }
-      }
-
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-      audioChunksRef.current = [];
-
-      recorder.ondataavailable = (e: any) => {
-        if (e.data && e.data.size > 0) {
-          audioChunksRef.current.push(e.data);
-        }
-      };
-
-      recorder.onstop = async () => {
-        if (audioStreamRef.current) {
-          try {
-            audioStreamRef.current.getTracks().forEach((track: any) => track.stop());
-          } catch (e) {}
-          audioStreamRef.current = null;
-        }
-
-        const chunks = audioChunksRef.current;
-        if (chunks.length === 0) {
-          setIsListening(false);
-          return;
-        }
-
-        const audioBlob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-        if (audioBlob.size < 200) {
-          setIsListening(false);
-          return;
-        }
-
-        setIsListening(false);
-        setIsTranscribing(true);
-
-        try {
-          const res = await transcribeAudio(audioBlob, activeLanguage);
-          if (res.success && res.text) {
-            const transcribed = res.text.trim();
-            onChangeText(transcribed);
-            onSubmit(transcribed, activeLanguage);
-          } else {
-            Alert.alert(
-              'Voice Recognition',
-              res.error || 'Could not understand the audio. Please speak clearly.'
-            );
-          }
-        } catch (transcribeErr: any) {
-          console.error('Web voice transcription error:', transcribeErr);
-          Alert.alert(
-            'Transcription Failed',
-            transcribeErr.message || 'Could not transcribe speech. Please try again.'
-          );
-        } finally {
-          setIsTranscribing(false);
-        }
-      };
-
-      recorder.start(250);
-      setIsListening(true);
-    } catch (err: any) {
-      console.error('Failed to start MediaRecorder:', err);
-      setIsListening(false);
-      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        Alert.alert(
-          'Microphone Blocked',
-          'Microphone access was denied. Please allow microphone permissions in your browser address bar.'
-        );
-      } else {
-        Alert.alert(
-          'Microphone Error',
-          err.message || 'Could not access your microphone.'
-        );
-      }
-    }
-  }, [activeLanguage, onChangeText, onSubmit]);
-
-  // Web Speech Recognition with fallback for Chrome, Edge, Safari, Firefox, Opera
-  const toggleWebSpeech = useCallback(async () => {
+  // Browser Speech Recognition
+  const toggleWebSpeech = useCallback(() => {
     if (typeof window === 'undefined') return;
 
     if (isListening || isTranscribing) {
@@ -328,43 +238,19 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     }
 
     latestTranscriptRef.current = '';
-
-    // Request/check microphone permission via getUserMedia
-    let micStream: any = null;
-    if (navigator.mediaDevices?.getUserMedia) {
-      try {
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      } catch (permErr: any) {
-        console.warn('Microphone permission request failed:', permErr);
-        if (permErr.name === 'NotAllowedError' || permErr.name === 'PermissionDeniedError') {
-          Alert.alert(
-            'Microphone Blocked',
-            'Microphone permission is blocked. Please click the microphone icon in your browser address bar to allow access.'
-          );
-          return;
-        }
-      }
-    }
-
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    // If browser doesn't have Web Speech API (Firefox, Brave shields, etc.), use backend MediaRecorder
     if (!SpeechRecognition) {
-      if (micStream) {
-        micStream.getTracks().forEach((track: any) => track.stop());
-      }
-      startMediaRecorderWeb();
+      Alert.alert(
+        'Browser speech input unavailable',
+        'This browser does not support speech recognition. Type your message or try a supported browser such as Chrome or Edge.'
+      );
       return;
-    }
-
-    if (micStream) {
-      micStream.getTracks().forEach((track: any) => track.stop());
     }
 
     try {
       const recognition = new SpeechRecognition();
       webRecognitionRef.current = recognition;
-      recognition.continuous = true;
+      recognition.continuous = false;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
@@ -377,19 +263,41 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       };
 
       recognition.onresult = (event: any) => {
-        let interimTranscript = '';
-        let finalTranscript = '';
+        let finalParts: string[] = [];
+        let interimText = '';
 
         for (let i = 0; i < event.results.length; ++i) {
           const item = event.results[i];
+          if (!item || !item[0] || !item[0].transcript) continue;
+          const text = item[0].transcript.trim();
+          if (!text) continue;
+
           if (item.isFinal) {
-            finalTranscript += item[0].transcript + ' ';
+            const prevJoined = finalParts.join(' ').trim();
+            if (!prevJoined) {
+              finalParts.push(text);
+            } else if (text.startsWith(prevJoined)) {
+              finalParts = [text];
+            } else if (!prevJoined.endsWith(text) && !prevJoined.includes(text)) {
+              finalParts.push(text);
+            }
           } else {
-            interimTranscript += item[0].transcript;
+            interimText = text;
           }
         }
 
-        const fullText = (finalTranscript + interimTranscript).trim();
+        let combined = finalParts.join(' ').trim();
+        if (interimText) {
+          if (!combined) {
+            combined = interimText;
+          } else if (interimText.startsWith(combined)) {
+            combined = interimText;
+          } else if (!combined.endsWith(interimText) && !combined.includes(interimText)) {
+            combined = `${combined} ${interimText}`;
+          }
+        }
+
+        const fullText = cleanDuplicateWords(combined);
         if (fullText) {
           latestTranscriptRef.current = fullText;
           onChangeText(fullText);
@@ -400,21 +308,13 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         const error = event.error;
         console.warn('Web speech recognition error:', error);
 
-        // If network error (common in Linux Chromium / Brave / offline) or service-not-allowed,
-        // automatically fallback to backend MediaRecorder audio transcription!
-        if (error === 'network' || error === 'service-not-allowed') {
-          try {
-            recognition.stop();
-          } catch (e) {}
-          startMediaRecorderWeb();
-          return;
-        }
-
         if (error === 'not-allowed') {
           Alert.alert(
             'Microphone Blocked',
             'Microphone permission was denied. Please allow microphone access in your browser settings.'
           );
+        } else if (error === 'network' || error === 'service-not-allowed') {
+          Alert.alert('Speech recognition unavailable', 'The browser speech service is unavailable. You can still type your message.');
         } else if (error !== 'no-speech' && error !== 'aborted') {
           console.error('Speech recognition error:', error);
         }
@@ -423,7 +323,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
       recognition.onend = () => {
         setIsListening(false);
-        const textToSubmit = latestTranscriptRef.current.trim();
+        const textToSubmit = cleanDuplicateWords(latestTranscriptRef.current);
         if (textToSubmit) {
           onSubmit(textToSubmit, activeLanguage);
         }
@@ -431,10 +331,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
       recognition.start();
     } catch (err) {
-      console.warn('SpeechRecognition failed to start, falling back to MediaRecorder:', err);
-      startMediaRecorderWeb();
+      console.warn('SpeechRecognition failed to start:', err);
+      Alert.alert('Speech recognition unavailable', 'Could not start browser speech recognition. Please type your message.');
     }
-  }, [isListening, isTranscribing, stopWebSpeech, activeLanguage, startMediaRecorderWeb, onChangeText, onSubmit]);
+  }, [isListening, isTranscribing, stopWebSpeech, activeLanguage, onChangeText, onSubmit]);
 
   // Mobile Speech Recognition using expo-speech-recognition
   const toggleNativeSpeech = useCallback(async () => {
@@ -468,12 +368,6 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       }
 
       const locale = await resolveSpeechLocale(activeLanguage);
-      const fallbackLanguage =
-        activeLanguage !== 'en' && ExpoSpeechRecognitionModule.supportsRecording()
-          ? activeLanguage
-          : null;
-      nativeFallbackLanguageRef.current = fallbackLanguage;
-      nativeRecognitionFailedRef.current = false;
 
       setIsListening(true);
       Keyboard.dismiss();
@@ -484,13 +378,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         maxAlternatives: 1,
         requiresOnDeviceRecognition: false,
         addsPunctuation: true,
-        recordingOptions: fallbackLanguage ? { persist: true } : undefined,
         iosTaskHint: 'dictation',
       });
     } catch (error) {
       console.error('Speech recognition error:', error);
-      nativeFallbackLanguageRef.current = null;
-      nativeRecognitionFailedRef.current = false;
       setIsListening(false);
       Alert.alert('Error', 'Failed to start speech recognition. Please try again.');
     }
@@ -509,62 +400,20 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     if (Platform.OS === 'web') return;
 
     const subscription = ExpoSpeechRecognitionModule.addListener('result', (event: ExpoSpeechRecognitionResultEvent) => {
-      const transcript = event.results?.[0]?.transcript?.trim();
-      if (!transcript) {
-        if (event.isFinal && nativeFallbackLanguageRef.current) {
-          nativeRecognitionFailedRef.current = true;
-        }
-        return;
-      }
+      const raw = event.results?.[0]?.transcript?.trim();
+      if (!raw) return;
 
+      const transcript = cleanDuplicateWords(raw);
       onChangeText(transcript);
 
       if (event.isFinal) {
         setIsListening(false);
-        nativeFallbackLanguageRef.current = null;
-        nativeRecognitionFailedRef.current = false;
         onSubmit(transcript, activeLanguage);
-      }
-    });
-
-    const audioEndSubscription = ExpoSpeechRecognitionModule.addListener('audioend', async (event) => {
-      const language = nativeRecognitionFailedRef.current
-        ? nativeFallbackLanguageRef.current
-        : null;
-      nativeFallbackLanguageRef.current = null;
-      nativeRecognitionFailedRef.current = false;
-
-      if (!language) return;
-      if (!event.uri) {
-        setIsListening(false);
-        Alert.alert(
-          'Speech Recognition Error',
-          'Could not record audio for Hindi/Marathi transcription. Please try again.'
-        );
-        return;
-      }
-
-      setIsListening(false);
-      setIsTranscribing(true);
-      try {
-        const response = await transcribeAudio(event.uri, language);
-        if (response.success && response.text?.trim()) {
-          const transcript = response.text.trim();
-          onChangeText(transcript);
-          onSubmit(transcript, language);
-        } else {
-          Alert.alert('Voice Recognition', response.error || 'Could not understand the audio.');
-        }
-      } catch (error: any) {
-        Alert.alert('Transcription Failed', error.message || 'Could not transcribe speech.');
-      } finally {
-        setIsTranscribing(false);
       }
     });
 
     return () => {
       subscription.remove();
-      audioEndSubscription.remove();
     };
   }, [activeLanguage, onChangeText, onSubmit]);
 
@@ -592,10 +441,6 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
     const errorSubscription = ExpoSpeechRecognitionModule.addListener('error', (event: ExpoSpeechRecognitionErrorEvent) => {
       setIsListening(false);
-      if (nativeFallbackLanguageRef.current && event.error !== 'audio-capture') {
-        nativeRecognitionFailedRef.current = true;
-        return;
-      }
       if (event.error === 'no-speech') {
         Alert.alert('No speech detected', 'Check the emulator microphone input, then tap the microphone and speak again.');
       } else if (event.error !== 'aborted') {

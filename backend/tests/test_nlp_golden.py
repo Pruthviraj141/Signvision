@@ -29,6 +29,7 @@ from app.core.nlp_engine import (
     preprocess_text,
     apply_isl_rules,
     build_gloss_output,
+    process_text,
     _check_fixed_expression,
     CONTRACTION_MAP,
     FIXED_EXPRESSION_MAP,
@@ -503,6 +504,34 @@ class TestISLGrammarRules:
         assert sentences[0] == "i eat apple"
         assert sentences[1] == "tomorrow i go school"
         assert sentences[2] == "he is happy"
+
+    def test_multilingual_raw_gloss_tokens_drop_auxiliaries_and_normalize_phrases(self):
+        name_frame = {
+            "subject": "my",
+            "object": "name rahul",
+            "tense": "PRESENT",
+            "negation": False,
+            "sentence_type": "statement",
+            "normalized_verb": None,
+            "raw_gloss_tokens": ["MY", "NAME", "RAHUL", "IS"],
+        }
+        name_result = process_text("My name is Rahul", pre_extracted_frame=name_frame)
+        assert name_result[0]["gloss"] == ["MY", "NAME", "RAHUL"]
+
+        marathi_frame = {
+            "subject": "i",
+            "object": "three apples",
+            "tense": "PRESENT",
+            "negation": True,
+            "sentence_type": "statement",
+            "normalized_verb": "want",
+            "raw_gloss_tokens": ["I", "THREE APPLES", "WANT", "NOT"],
+        }
+        marathi_result = process_text(
+            "I do not want three apples",
+            pre_extracted_frame=marathi_frame,
+        )
+        assert marathi_result[0]["gloss"] == ["I", "THREE", "APPLE", "WANT", "NOT"]
 
     def test_malformed_llm_json_sanitization(self):
         from unittest.mock import patch

@@ -1,0 +1,78 @@
+services:
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        SOURCE_REVISION: ${SOURCE_REVISION:-local}
+    image: ghcr.io/pruthviraj141/signvision-web:${IMAGE_TAG:-latest}
+    platform: linux/amd64
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+    mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    build:
+      context: .
+      target: api
+      args:
+        SOURCE_REVISION: ${SOURCE_REVISION:-local}
+    image: ghcr.io/pruthviraj141/signvision-api:${IMAGE_TAG:-latest}
+    platform: linux/amd64
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      REDIS_CACHE_ENABLED: "true"
+      REDIS_CACHE_TTL: "604800"
+      ENABLE_GROQ_SIGN_REPAIR: ${ENABLE_GROQ_SIGN_REPAIR:-false}
+      DOMAIN: ${DOMAIN:-:80}
+    depends_on:
+      - redis
+    restart: unless-stopped
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  redis:
+    image: redis:7-alpine
+    platform: linux/amd64
+    command: redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:

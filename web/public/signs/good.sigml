@@ -1,0 +1,17 @@
+<sigml>
+<hns_sign gloss="good">
+	<hamnosys_nonmanual>
+		<hnm_mouthpicture picture="gUd"/>
+	</hamnosys_nonmanual>
+	<hamnosys_manual>
+		<hamfist/>
+		<hamthumboutmod/>
+		<hamextfingeru/>
+		<hampalml/>
+		<hamchest/>
+		<hamlrat/>
+		<hammoveu/>
+		<hamsmallmod/>
+	</hamnosys_manual>
+</hns_sign>
+</sigml>

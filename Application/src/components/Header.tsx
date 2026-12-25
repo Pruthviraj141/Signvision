@@ -39,7 +39,7 @@ export function Header({
   onOpenSettings,
   style,
 }: HeaderProps) {
-  const handleCamera = onOpenLiveCamera || onOpenCamera || (() => {});
+  const handleCamera = onOpenLiveCamera || onOpenCamera;
   const displayLabel = ctaLabel || 'Sign to English';
 
   return (
@@ -54,29 +54,30 @@ export function Header({
 
       {/* Action: Sign to English Gradient Pill Button */}
       <View style={styles.actionsRow}>
-        <Pressable
-          onPress={handleCamera}
-          accessible={true}
-          accessibilityRole="button"
-          accessibilityLabel={displayLabel}
-          hitSlop={6}
-          style={({ pressed }) => [
-            styles.signToEnglishPill,
-            signToEnglishPillWebStyle,
-            pressed && styles.buttonPressed,
-          ]}
-        >
-          {/* Subtle Hand Sign badge icon */}
-          <View style={styles.handIconBadge}>
-            <HandSignIcon size={14} color="#FFFFFF" />
-          </View>
+        {handleCamera && (
+          <Pressable
+            onPress={handleCamera}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={displayLabel}
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.signToEnglishPill,
+              signToEnglishPillWebStyle,
+              pressed && styles.buttonPressed,
+            ]}
+          >
+            <View style={styles.handIconBadge}>
+              <HandSignIcon size={14} color="#FFFFFF" />
+            </View>
 
-          <Text style={styles.signToEnglishText} numberOfLines={1}>
-            {displayLabel}
-          </Text>
+            <Text style={styles.signToEnglishText} numberOfLines={1}>
+              {displayLabel}
+            </Text>
 
-          <ArrowRightIcon size={13} color="#FFFFFF" />
-        </Pressable>
+            <ArrowRightIcon size={13} color="#FFFFFF" />
+          </Pressable>
+        )}
 
         {/* Optional Secondary History icon (kept clean if requested) */}
         {showHistoryButton && onOpenHistory && (

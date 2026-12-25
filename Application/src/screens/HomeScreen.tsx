@@ -28,8 +28,7 @@ import { Header } from '../components/Header';
 import { HistorySheet } from '../components/HistorySheet';
 import { AvatarSelectSheet } from '../components/AvatarSelectSheet';
 import { lookupWord, getWordCount } from '../services/s3Service';
-import CameraTranslateScreen from './CameraTranslateScreen';
-import { processSentence, ApiError } from '../services/apiService';
+import { processSentence, lookupWordApi, ApiError } from '../services/apiService';
 import { compileSentenceSiGML } from '../services/sigmlCompiler';
 import { useResponsive } from '../hooks/useResponsive';
 import { COLORS, RADII, TYPOGRAPHY, SHADOWS } from '../theme/tokens';
@@ -50,9 +49,9 @@ const AVATAR_STORAGE_KEY = '@signvision_selected_avatar';
 const MAX_HISTORY_ITEMS = 30;
 
 const INITIAL_DEMO_SIGNS: SignQueueItem[] = [
-  { word: 'WHO', url: 'https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/who.sigml', matchType: 'exact' },
-  { word: 'FRIEND', url: 'https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/you.sigml', matchType: 'exact' },
-  { word: 'WHO', url: 'https://signvision-data-741452524968-bucket.s3.ap-south-1.amazonaws.com/sigml-files/who.sigml', matchType: 'exact' },
+  { word: 'WHO', url: '/signs/who.sigml', matchType: 'exact' },
+  { word: 'FRIEND', url: '/signs/you.sigml', matchType: 'exact' },
+  { word: 'WHO', url: '/signs/who.sigml', matchType: 'exact' },
 ];
 
 const INITIAL_DEMO_HISTORY: HistoryItem[] = [
@@ -78,10 +77,46 @@ const AVATAR_LABELS: Record<AvatarName, string> = {
   siggi: '🧢 Siggi',
 };
 
+async function prefetchSignFiles(queue: SignQueueItem[]): Promise<void> {
+  let firstReady = false;
+  let finishedWorkers = 0;
+  let resolveFirstReady: () => void = () => {};
+  const firstReadyPromise = new Promise<void>(resolve => {
+    resolveFirstReady = resolve;
+  });
+  let nextIndex = 0;
+
+  const worker = async () => {
+    while (nextIndex < queue.length) {
+      const sign = queue[nextIndex++];
+      try {
+        const response = await fetch(sign.url);
+        if (response.ok) {
+          await response.text();
+          if (!firstReady) {
+            firstReady = true;
+            resolveFirstReady();
+          }
+        }
+      } catch {
+        // Continue warming the rest of the queue if an asset cannot be fetched.
+      }
+    }
+
+    finishedWorkers++;
+    if (finishedWorkers === Math.min(4, queue.length) && !firstReady) {
+      resolveFirstReady();
+    }
+  };
+
+  const workers = Array.from({ length: Math.min(4, queue.length) }, () => worker());
+  void Promise.all(workers);
+  await firstReadyPromise;
+}
+
 export const HomeScreen: React.FC = () => {
   const responsive = useResponsive();
 
-  const [isCameraActive, setIsCameraActive] = useState(false);
   const [searchQuery, setSearchQuery] = useState('hello');
   const [currentWord, setCurrentWord] = useState<string | null>(null);
   const [playbackStatus, setPlaybackStatus] = useState<PlaybackStatus>('idle');
@@ -214,24 +249,13 @@ export const HomeScreen: React.FC = () => {
       return;
     }
 
-    // Preload all signs in parallel upfront into memory/HTTP cache
-    // This eliminates any per-word network buffering and ensures exact 1:1 synchronization with cards 1, 2, 3...
+    // Warm up to four assets concurrently, then begin playback on the first ready sign.
     setPlaybackStatus('loading');
     setCurrentQueueIndex(startIndex);
     currentQueueIndexRef.current = startIndex;
     setCurrentWord(queue[startIndex].word);
 
-    try {
-      await Promise.all(
-        queue.map(sign =>
-          fetch(sign.url)
-            .then(res => res.text())
-            .catch(err => console.warn(`[HomeScreen] Preload failed for ${sign.word}:`, err))
-        )
-      );
-    } catch (err) {
-      console.warn('[HomeScreen] Preload error (non-fatal):', err);
-    }
+    await prefetchSignFiles(queue);
 
     if (playbackSessionRef.current !== currentSession) return;
 
@@ -319,21 +343,22 @@ export const HomeScreen: React.FC = () => {
           setTranslatedSentence(null);
         }
 
-        const result = response.results[0];
-        setRawGlossTokens(result.gloss.gloss);
+        setRawGlossTokens(response.results.flatMap(result => result.gloss.gloss));
 
-        const queue: SignQueueItem[] = result.signs
-          .filter(sign => sign.found && sign.s3_url)
-          .map(sign => ({
-            word: sign.word,
-            url: sign.s3_url!,
-            matchType: sign.match_type,
-          }));
+        const queue: SignQueueItem[] = response.results.flatMap(result =>
+          result.signs
+            .filter(sign => sign.found && sign.s3_url)
+            .map(sign => ({
+              word: sign.word,
+              url: sign.s3_url!,
+              matchType: sign.match_type,
+            }))
+        );
 
         if (queue.length === 0) {
           setPlaybackStatus('error');
           setErrorMessage('No signs found for this sentence');
-          const unfound = result.signs.find(s => !s.found);
+          const unfound = response.results.flatMap(result => result.signs).find(sign => !sign.found);
           if (unfound?.similar_words) {
             setSuggestions(unfound.similar_words);
           }
@@ -357,30 +382,38 @@ export const HomeScreen: React.FC = () => {
         setIsProcessing(false);
       }
     } else {
+      setIsProcessing(true);
       setPlaybackStatus('loading');
-
-      const result = lookupWord(input);
-
-      if (result.found && result.url) {
-        setCurrentWord(result.word);
-        saveToHistory(result.word, true, 1);
-        const singleQueue: SignQueueItem[] = [{
-          word: result.word,
-          url: result.url,
-          matchType: result.matchType || 'exact',
-        }];
-        setSignQueue(singleQueue);
-        signQueueRef.current = singleQueue;
-        setCurrentQueueIndex(0);
-        currentQueueIndexRef.current = 0;
-        isSequenceModeRef.current = false;
-        isPlayingRef.current = true;
-        avatarRef.current?.play(result.url, result.word);
-      } else {
+      try {
+        const localResult = lookupWord(input);
+        const result = await lookupWordApi(input);
+        if (result.found && result.s3_url) {
+          setCurrentWord(result.word);
+          saveToHistory(result.word, true, 1);
+          const singleQueue: SignQueueItem[] = [{
+            word: result.word,
+            url: result.s3_url,
+            matchType: result.match_type,
+          }];
+          setSignQueue(singleQueue);
+          signQueueRef.current = singleQueue;
+          setCurrentQueueIndex(0);
+          currentQueueIndexRef.current = 0;
+          isSequenceModeRef.current = false;
+          isPlayingRef.current = true;
+          avatarRef.current?.play(result.s3_url, result.word);
+        } else {
+          setPlaybackStatus('error');
+          setErrorMessage(`"${input}" not found in the local sign dictionary`);
+          setSuggestions(localResult.suggestions || []);
+          saveToHistory(input, false);
+        }
+      } catch (error) {
         setPlaybackStatus('error');
-        setErrorMessage(`"${input}" not found in dictionary`);
-        setSuggestions(result.suggestions || []);
+        setErrorMessage(error instanceof ApiError ? error.message : 'Failed to connect to backend');
         saveToHistory(input, false);
+      } finally {
+        setIsProcessing(false);
       }
     }
   }, [searchHistory, processingMode, selectedLanguage, startSentencePlayback]);
@@ -578,23 +611,6 @@ export const HomeScreen: React.FC = () => {
 
   const statusBeacon = getStatusBeacon();
 
-  if (isCameraActive) {
-    return (
-      <CameraTranslateScreen
-        onBack={() => setIsCameraActive(false)}
-        onSignRecognized={(text) => {
-          // Strictly ignore uncertain or failed recognitions
-          if (!text || text === 'UNCLEAR SIGN SEQUENCE' || text.toUpperCase().includes('UNCLEAR')) {
-            return;
-          }
-          setIsCameraActive(false);
-          setSearchQuery(text);
-          handleSearch(text);
-        }}
-      />
-    );
-  }
-
   // DESKTOP / TABLET SPLIT-SCREEN LAYOUT
   if (responsive.isDesktop || responsive.isTablet) {
     const SPEED_OPTIONS = [0.75, 1.0, 1.25, 1.5];
@@ -609,11 +625,9 @@ export const HomeScreen: React.FC = () => {
 
         {/* Minimal Desktop Header */}
         <Header
-          ctaLabel="Sign to English Conversion"
           signsCount={getWordCount()}
           showHistoryButton={false}
           onOpenHistory={() => setIsHistorySheetOpen(true)}
-          onOpenLiveCamera={() => setIsCameraActive(true)}
           historyCount={searchHistory.length}
         />
 
@@ -633,18 +647,6 @@ export const HomeScreen: React.FC = () => {
                 onAvatarChange={(av) => setSelectedAvatar(av as AvatarName)}
               />
 
-              {/* Bottom-Left: Live Camera Indicator */}
-              <TouchableOpacity
-                style={styles.desktopLiveCameraChip}
-                onPress={() => setIsCameraActive(true)}
-                accessible={true}
-                accessibilityRole="button"
-                accessibilityLabel="Open Live Camera"
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <View style={styles.desktopLiveCameraDot} />
-                <Text style={styles.desktopLiveCameraText}>Live Camera</Text>
-              </TouchableOpacity>
             </View>
 
             {/* 2. Playback Controls Panel immediately beneath avatar viewer */}
@@ -782,7 +784,6 @@ export const HomeScreen: React.FC = () => {
         signsCount={getWordCount()}
         showHistoryButton={false}
         onOpenHistory={() => setIsHistorySheetOpen(true)}
-        onOpenLiveCamera={() => setIsCameraActive(true)}
         onOpenSettings={() => setIsAvatarSheetOpen(true)}
         historyCount={searchHistory.length}
       />
@@ -823,18 +824,6 @@ export const HomeScreen: React.FC = () => {
               <CharacterSwitchIcon size={18} color="#FFFFFF" />
             </TouchableOpacity>
 
-            {/* Bottom-Left Control: Live Camera Indicator Chip */}
-            <TouchableOpacity
-              style={styles.liveCameraChip}
-              onPress={() => setIsCameraActive(true)}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Open live camera"
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <View style={styles.liveCameraDot} />
-              <Text style={styles.liveCameraText}>Live Camera</Text>
-            </TouchableOpacity>
           </View>
         </ScrollView>
 
@@ -910,32 +899,6 @@ const styles = StyleSheet.create({
     position: 'relative',
     borderWidth: 1,
     borderColor: '#162337',
-  },
-  desktopLiveCameraChip: {
-    position: 'absolute',
-    bottom: 18,
-    left: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(11, 18, 28, 0.85)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: RADII.full,
-    zIndex: 20,
-  },
-  desktopLiveCameraDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#00D6A5',
-    marginRight: 8,
-  },
-  desktopLiveCameraText: {
-    color: '#F8FAFC',
-    fontSize: 13,
-    fontWeight: '600',
   },
   desktopPlaybackPanel: {
     marginTop: 16,
@@ -1220,32 +1183,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 20,
-  },
-  liveCameraChip: {
-    position: 'absolute',
-    bottom: 14,
-    left: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(11, 18, 28, 0.85)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADII.full,
-    zIndex: 20,
-  },
-  liveCameraDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#00D6A5',
-    marginRight: 6,
-  },
-  liveCameraText: {
-    color: '#F8FAFC',
-    fontSize: 12,
-    fontWeight: '600',
   },
   sectionCard: {
     backgroundColor: '#070D18',

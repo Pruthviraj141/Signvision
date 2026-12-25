@@ -205,12 +205,8 @@ class MultilingualService:
       - Marathi Romanized / Marathish (mr-Latn) -> 1 Groq call (Single combined translation + extraction)
     """
 
-    def __init__(self):
-        self._cache: Dict[str, TranslationResult] = {}
-        self._max_cache_size = 500
-
     def clear_cache(self) -> None:
-        self._cache.clear()
+        """Compatibility helper; final response caching is handled by Redis."""
 
     def has_devanagari(self, text: str) -> bool:
         """Check if string contains any Devanagari script characters."""
@@ -258,10 +254,6 @@ class MultilingualService:
         if not stripped:
             raise ValueError("Empty input text")
 
-        cache_key = f"{source_lang or 'auto'}:{stripped.lower()}"
-        if cache_key in self._cache:
-            return self._cache[cache_key]
-
         # 1. Fast-path: Obvious fixed English expression
         if self.is_obvious_english(stripped):
             result = TranslationResult(
@@ -272,7 +264,6 @@ class MultilingualService:
                 translated_text=stripped,
                 semantic_frame=None,
             )
-            self._save_cache(cache_key, result)
             return result
 
         # 2. Fast-path: Common offline translation dictionary
@@ -287,7 +278,6 @@ class MultilingualService:
                 translated_text=trans_text,
                 semantic_frame=None,
             )
-            self._save_cache(cache_key, result)
             return result
 
         # Also check without trailing punctuation in offline dict
@@ -302,7 +292,6 @@ class MultilingualService:
                 translated_text=trans_text,
                 semantic_frame=None,
             )
-            self._save_cache(cache_key, result)
             return result
 
         # 3. Detect if text is definitely English without Indic characters or Romanized Indic tokens
@@ -316,7 +305,7 @@ class MultilingualService:
 
         if not is_explicit_indic and not has_indic_script and not has_romanized_indic:
             # Normal English input! Do NOT call Groq to translate English into English.
-            logger.info("Language detected as English: bypassing Groq multilingual translation (0 calls)")
+            logger.debug("English input bypasses Groq translation")
             result = TranslationResult(
                 original_text=stripped,
                 detected_language="en",
@@ -325,76 +314,26 @@ class MultilingualService:
                 translated_text=stripped,
                 semantic_frame=None,
             )
-            self._save_cache(cache_key, result)
             return result
 
         # 4. Indic input: LLM Single Combined Translation + Semantic Extraction via Groq
         try:
             result = self._translate_with_llm(stripped, source_lang)
-            self._save_cache(cache_key, result)
             return result
         except Exception as e:
-            logger.error(f"LLM translation failed for '{stripped}': {e}")
-
-            # Keep Indic speech usable when Groq is temporarily unreachable.
-            try:
-                translated = self._translate_with_google(stripped)
-                fallback_language = source_lang if source_lang in ("hi", "mr", "hi-Latn", "mr-Latn") else (
-                    self.detect_devanagari_language(stripped) if has_indic_script else "hi-Latn"
-                )
-                result = TranslationResult(
-                    original_text=stripped,
-                    detected_language=fallback_language,
-                    confidence=0.85,
-                    is_english=False,
-                    translated_text=translated,
-                    semantic_frame=None,
-                )
-                self._save_cache(cache_key, result)
-                logger.info("Google Translate fallback succeeded for Indic input (%s)", fallback_language)
-                return result
-            except Exception as fallback_error:
-                logger.warning("Google Translate fallback failed: %s", fallback_error)
-
-            # If text had Devanagari script and LLM failed, we cannot pass Devanagari to English NLP
+            logger.debug("Groq translation failed (%s)", type(e).__name__)
             if self.has_devanagari(stripped):
                 raise ValueError(
-                    f"Translation service unavailable for Indic text: '{stripped}'. Please check network or try again."
+                    "Hindi/Marathi translation is temporarily unavailable. Please try again."
                 )
-
-            # If explicit non-English was requested, raise error
             if source_lang in ("hi", "mr", "hi-Latn", "mr-Latn"):
                 raise ValueError(
-                    f"Translation service unavailable for {source_lang} text. Please try again."
+                    "Hindi/Marathi translation is temporarily unavailable. Please try again."
                 )
 
             raise ValueError(
-                f"Could not translate or verify language for: '{stripped}'. Please check your input or connection."
+                "Translation is temporarily unavailable. Please check the language and try again."
             )
-
-    @staticmethod
-    def _translate_with_google(text: str) -> str:
-        """Translate text to English with Google's public web translation endpoint."""
-        import json
-        from urllib.parse import urlencode
-        from urllib.request import Request, urlopen
-
-        query = urlencode({"client": "gtx", "sl": "auto", "tl": "en", "dt": "t", "q": text})
-        request = Request(
-            f"https://translate.googleapis.com/translate_a/single?{query}",
-            headers={"User-Agent": "SignVision/1.0"},
-        )
-        with urlopen(request, timeout=8) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-
-        translated = "".join(
-            segment[0]
-            for segment in payload[0]
-            if isinstance(segment, list) and segment and isinstance(segment[0], str)
-        ).strip()
-        if not translated or DEVANAGARI_PATTERN.search(translated):
-            raise ValueError("Google Translate returned an empty or non-English result")
-        return translated
 
     def _translate_with_llm(
         self, text: str, source_lang: Optional[str] = None
@@ -517,7 +456,7 @@ Return ONLY a valid JSON object matching this exact schema with NO extra comment
                 )
                 semantic_frame_dict = frame.to_dict()
             except Exception as e:
-                logger.warning(f"Could not parse semantic_frame from LLM: {e}")
+                logger.debug("Could not validate semantic frame (%s)", type(e).__name__)
 
         return TranslationResult(
             original_text=text,
@@ -527,13 +466,6 @@ Return ONLY a valid JSON object matching this exact schema with NO extra comment
             translated_text=translated_text,
             semantic_frame=semantic_frame_dict,
         )
-
-    def _save_cache(self, key: str, result: TranslationResult) -> None:
-        if len(self._cache) >= self._max_cache_size:
-            # Remove oldest entry
-            self._cache.pop(next(iter(self._cache)))
-        self._cache[key] = result
-
 
 # Global singleton instance
 multilingual_service = MultilingualService()

@@ -17,10 +17,21 @@
       }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_CORE_API_URL": "https://13-233-113-108.sslip.io/api/core",
+        "EXPO_PUBLIC_VIDEO_API_URL": "https://13-233-113-108.sslip.io/api/video"
+      }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_CORE_API_URL": "https://13-233-113-108.sslip.io/api/core",
+        "EXPO_PUBLIC_VIDEO_API_URL": "https://13-233-113-108.sslip.io/api/video"
+      }
     }
   },
   "submit": {
