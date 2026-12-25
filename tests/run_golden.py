@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -11,7 +12,10 @@ from urllib.request import Request, urlopen
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
+    parser.add_argument("--delay", type=float, default=0, help="Seconds to wait between requests")
     args = parser.parse_args()
+    if args.delay < 0:
+        parser.error("--delay must be zero or greater")
 
     cases = [
         json.loads(line)
@@ -22,6 +26,8 @@ def main() -> int:
     changed = 0
     unavailable_baselines = 0
     for index, case in enumerate(cases, start=1):
+        if args.delay and index > 1:
+            time.sleep(args.delay)
         body = json.dumps({"text": case["text"], "language": case["language"]}).encode("utf-8")
         request = Request(
             f"{args.base_url.rstrip('/')}/process",

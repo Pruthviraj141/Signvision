@@ -1,0 +1,53 @@
+name: Build SignVision Android APK
+
+on:
+  push:
+    branches: [capacitor-app]
+    paths:
+      - "web/**"
+      - ".github/workflows/build-android.yml"
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Deployed HTTPS API base URL, for example https://signvision.example/api"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CAPACITOR_BUILD: "true"
+      VITE_API_URL: ${{ github.event.inputs.api_url || vars.VITE_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 37
+        run: sdkmanager "platforms;android-37" "platform-tools"
+      - name: Install dependencies and build web assets
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+      - name: Build debug APK
+        working-directory: web/android
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SignVision-debug-apk
+          path: web/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
