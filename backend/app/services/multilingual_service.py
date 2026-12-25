@@ -266,24 +266,12 @@ class MultilingualService:
             )
             return result
 
-        # 2. Fast-path: Common offline translation dictionary
+        # 2. Keep common offline translations as a fallback when language is automatic.
         normalized_lookup = stripped.lower().strip()
-        if normalized_lookup in OFFLINE_TRANSLATIONS:
-            trans_text, lang = OFFLINE_TRANSLATIONS[normalized_lookup]
-            result = TranslationResult(
-                original_text=stripped,
-                detected_language=lang,
-                confidence=0.98,
-                is_english=False,
-                translated_text=trans_text,
-                semantic_frame=None,
-            )
-            return result
-
-        # Also check without trailing punctuation in offline dict
         no_punct_lookup = re.sub(r"[^\w\s]", "", normalized_lookup).strip()
-        if no_punct_lookup in OFFLINE_TRANSLATIONS:
-            trans_text, lang = OFFLINE_TRANSLATIONS[no_punct_lookup]
+        offline_translation = OFFLINE_TRANSLATIONS.get(normalized_lookup) or OFFLINE_TRANSLATIONS.get(no_punct_lookup)
+        if offline_translation and source_lang is not None:
+            trans_text, lang = offline_translation
             result = TranslationResult(
                 original_text=stripped,
                 detected_language=lang,
@@ -322,6 +310,16 @@ class MultilingualService:
             return result
         except Exception as e:
             logger.debug("Groq translation failed (%s)", type(e).__name__)
+            if offline_translation:
+                trans_text, lang = offline_translation
+                return TranslationResult(
+                    original_text=stripped,
+                    detected_language=lang,
+                    confidence=0.98,
+                    is_english=False,
+                    translated_text=trans_text,
+                    semantic_frame=None,
+                )
             if self.has_devanagari(stripped):
                 raise ValueError(
                     "Hindi/Marathi translation is temporarily unavailable. Please try again."

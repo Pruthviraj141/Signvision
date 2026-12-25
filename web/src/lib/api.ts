@@ -45,13 +45,13 @@ export function resolveSignUrl(url: string): string {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 12_000);
+  const timeout = window.setTimeout(() => controller.abort(), init?.method === 'POST' && init.body instanceof FormData ? 45_000 : 12_000);
   try {
     const response = await fetch(requestUrl(path), {
       ...init,
       signal: controller.signal,
       headers: {
-        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(init?.body && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
         ...init?.headers,
       },
     });
@@ -81,6 +81,20 @@ export function processSentence(text: string, language: string): Promise<Process
     method: 'POST',
     body: JSON.stringify({ text, language }),
   });
+}
+
+export function transcribeAudio(audio: Blob): Promise<{ success: boolean; text: string }> {
+  const extensions: Record<string, string> = {
+    'audio/webm': 'webm',
+    'audio/mp4': 'm4a',
+    'audio/ogg': 'ogg',
+    'audio/wav': 'wav',
+    'audio/mpeg': 'mp3',
+  };
+  const mimeType = audio.type.split(';', 1)[0].toLowerCase();
+  const form = new FormData();
+  form.append('file', audio, `recording.${extensions[mimeType] || 'webm'}`);
+  return request('/transcribe', { method: 'POST', body: form });
 }
 
 export async function lookupWordApi(word: string): Promise<LookupResponse> {

@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'SignVision',
   webDir: 'dist',
   android: {
-    backgroundColor: '#070b12',
+    backgroundColor: '#F9FAF7',
   },
 };
 

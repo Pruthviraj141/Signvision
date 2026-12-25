@@ -173,6 +173,21 @@ def test_marathi_romanized_tumhi_jevan_kela_ka():
     assert "eat" in data["translated_text"].lower() or "food" in data["translated_text"].lower()
 
 
+def test_auto_romanized_language_detection_uses_llm_before_offline_fallback():
+    detected = TranslationResult(
+        original_text="tumhi jevan kela ka",
+        detected_language="mr-Latn",
+        confidence=0.95,
+        is_english=False,
+        translated_text="Have you eaten food?",
+    )
+    with patch.object(multilingual_service, "_translate_with_llm", return_value=detected) as translate:
+        result = multilingual_service.detect_and_translate("tumhi jevan kela ka", source_lang=None)
+
+    assert result.detected_language == "mr-Latn"
+    translate.assert_called_once_with("tumhi jevan kela ka", None)
+
+
 def test_marathi_alternative_sentence():
     """Verify an additional Marathi sentence: 'kasa ahes' (How are you?)."""
     response = client.post("/process", json={"text": "kasa ahes"})
