@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated from the canonical video model and MediaPipe package during build
+/public/models/
+/public/mediapipe/
