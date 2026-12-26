@@ -2,6 +2,10 @@
 
 SignVision turns English, Hindi, and Marathi text (with automatic language detection) into ISL GLOSS and plays available signs with the CWASA avatar. The current client is a Vite + React web app that can also run inside an Android Capacitor shell, and includes client-side video-to-English sign recognition (`/video-to-english`). Sentence processing and speech transcription are handled by FastAPI, spaCy `en_core_web_sm`, ISL rules, and conditional Groq calls.
 
+This group engineering project explores bidirectional communication between Indian Sign Language users and spoken-language users, with deployment on a single EC2 instance.
+
+[Project demo](https://signvision.work.gd/) · [Engineering write-up on Medium](https://medium.com/p/bc74044fc50f)
+
 ## Run locally
 
 Requirements: Python 3.12, Node.js 24+, and npm.
