@@ -21,6 +21,7 @@ env/
 venv/
 .venv/
 ENV/
+pruthvipersonal
 build/
 dist/
 *.egg-info/
@@ -120,3 +121,7 @@ index.backup.html
 to_delete/
 scratch/
 
+
+# Local private publishing tokens and personal profile
+publishing/
+pruthvipersonal/
